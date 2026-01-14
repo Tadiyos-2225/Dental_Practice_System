@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment variables (Critical for security)
+.env
+
+# Local uploads folder (Prevents local test files from being committed)
+uploads/
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS specific files
+.DS_Store
+Thumbs.db

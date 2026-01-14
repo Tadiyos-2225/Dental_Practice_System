@@ -1,0 +1,56 @@
+import express from 'express';
+import dotenv from 'dotenv';
+import cors from 'cors';
+import { AppDataSource } from './config/data_source';
+import { seedRoles } from './seed/roleSeeder';
+import userRoutes from './routes/userRoutes';
+import authRoutes from './routes/authRoutes';
+import serviceRoutes  from './routes/serviceRoutes';
+import paymentRoutes from './routes/paymentRoutes';
+import patientRoutes from './routes/patientRoutes';
+import appointmentRoutes from './routes/appointmentRoutes';
+import reportRoutes from './routes/reportRoutes';
+import roleRoutes from './routes/roleRoutes';
+dotenv.config(); 
+
+const app = express();
+
+
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Routes
+app.use('/users', userRoutes);
+app.use('/auth', authRoutes);
+app.use('/services',serviceRoutes);
+app.use('/patients',patientRoutes);
+app.use('/payments',paymentRoutes);
+app.use('/appointments',appointmentRoutes);
+app.use('/reports',reportRoutes);
+app.use('/roles',roleRoutes);
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Route not found',
+  });
+});
+
+const PORT = process.env.PORT || 9000;
+
+// Initialize DB and start server
+AppDataSource.initialize()
+  .then(async () => {
+    console.log('✅ Database connected successfully');
+
+    // Optional: Seed roles
+    // await seedRoles();
+
+    app.listen(PORT, () => {
+      console.log(`🚀 Server running on http://localhost:${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('❌ DB connection error:', err);
+  });

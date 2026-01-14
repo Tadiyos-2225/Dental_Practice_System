@@ -1,0 +1,29 @@
+import 'reflect-metadata';
+import { DataSource } from 'typeorm';
+import { User } from '../models/User';
+import { Role } from '../models/Role';
+import { Service } from '../models/Service';
+import { Patient } from '../models/Patient';
+import { Payment } from '../models/Payment';
+import { Appointment } from '../models/Appointment';
+import { MedicalRecord } from '../models/MedicalRecord';
+import { MedicalNote } from "../models/MedicalNote";
+
+
+import { Report } from '../models/Report';
+
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+export const AppDataSource = new DataSource({
+  type: 'postgres',
+  host: process.env.DB_HOST || 'localhost',
+  port: Number(process.env.DB_PORT) || 5432,
+  username: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASS || 'postgres',
+  database: process.env.DB_NAME || 'Dental-practice',
+  entities: [User,Role,Service,Patient,Payment,Appointment,Report,MedicalRecord,MedicalNote],
+  synchronize: true, 
+  logging: true,
+});
