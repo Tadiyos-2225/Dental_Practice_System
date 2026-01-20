@@ -10,48 +10,42 @@ import {
   LogIn,
   Moon,
   Sun,
+  Loader2,
+  Stethoscope,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 
 export default function LoginPage() {
   const router = useRouter();
+
+  // Form state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [capsLockOn, setCapsLockOn] = useState(false);
 
-  // 🌙 Dark Mode State
+  // Theme state
   const [darkMode, setDarkMode] = useState(false);
 
-  // Load Mode From LocalStorage
+  // Load theme from localStorage
   useEffect(() => {
     const saved = localStorage.getItem("darkMode");
     if (saved === "true") setDarkMode(true);
   }, []);
 
-  // Apply Theme
+  // Apply theme to document
   useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add("dark");
-      localStorage.setItem("darkMode", "true");
-    } else {
-      document.documentElement.classList.remove("dark");
-      localStorage.setItem("darkMode", "false");
-    }
+    document.documentElement.classList.toggle("dark", darkMode);
+    localStorage.setItem("darkMode", String(darkMode));
   }, [darkMode]);
 
-  // Login Handler
+  // Handle login request
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!email.trim() || !password.trim()) {
-      setError("Please enter both email and password");
-      return;
-    }
-
+    if (!email || !password) return toast.error("Please fill in all fields.");
     setLoading(true);
-    setError("");
 
     try {
       const res = await fetch("http://localhost:9000/auth/login", {
@@ -62,141 +56,140 @@ export default function LoginPage() {
 
       const data = await res.json();
 
-      if (res.ok) {
-         localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      if (!res.ok) throw new Error(data.message || "Invalid credentials");
 
-      window.location.href = "/";
-      } else {
-        const errorMap: Record<number, string> = {
-          400: "Email and password are required",
-          404: "User not found",
-          401: "Invalid credentials",
-          405: "User is not active",
-        };
-        setError(errorMap[res.status] || data.message || "Login failed");
-      }
-    } catch (err) {
-      console.error(err);
-      setError("Server error. Please try again later.");
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      toast.success("Welcome back!");
+      router.replace("/");
+    } catch (err: any) {
+      toast.error(err.message);
     } finally {
       setLoading(false);
     }
   };
 
+  // Check CapsLock state
+  const checkCapsLock = (e: React.KeyboardEvent) => {
+    setCapsLockOn(e.getModifierState("CapsLock"));
+  };
+
   return (
-    <div className="flex items-center justify-center min-h-screen px-4 
-      bg-gradient-to-br from-indigo-50 to-white 
-      dark:from-gray-900 dark:to-gray-800 transition-all">
-
-      {/* Dark Mode Toggle */}
-      <button
-        onClick={() => setDarkMode(!darkMode)}
-        className="absolute top-6 right-6 p-2 rounded-full 
-        bg-gray-200 dark:bg-gray-700 
-        hover:scale-110 transition-all"
-      >
-        {darkMode ? (
-          <Sun size={22} className="text-yellow-300" />
-        ) : (
-          <Moon size={22} className="text-gray-700" />
-        )}
-      </button>
-
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-md p-8 rounded-2xl border 
-        bg-white/90 dark:bg-gray-900 dark:border-gray-700 
-        backdrop-blur-xl shadow-2xl transition-all"
-      >
-        {/* Header */}
-        <div className="flex flex-col items-center mb-6 text-center">
-          <div className="bg-indigo-100 dark:bg-indigo-900 p-3 rounded-full mb-3">
-            <LogIn size={32} className="text-indigo-600 dark:text-indigo-300" />
-          </div>
-          <h2 className="text-3xl font-bold text-gray-800 dark:text-white">
-            Welcome Back
-          </h2>
-          <p className="text-gray-500 dark:text-gray-300 text-sm mt-1">
-            Please sign in to continue
-          </p>
+    <div className="flex min-h-screen bg-gray-50 dark:bg-gray-950 transition-colors duration-500 overflow-hidden">
+      
+      {/* Left Side Illustration */}
+      <div className="hidden lg:flex lg:w-1/2 bg-indigo-600 relative overflow-hidden items-center justify-center">
+        <div className="absolute inset-0 opacity-10">
+          <svg className="h-full w-full" fill="currentColor" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <path d="M0 0 L100 0 L100 100 Z" />
+          </svg>
         </div>
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative z-10 text-center text-white p-12"
+        >
+          <div className="inline-flex p-4 bg-white/10 backdrop-blur-md rounded-3xl mb-6">
+            <Stethoscope size={64} />
+          </div>
+          <h2 className="text-4xl font-bold mb-4">Dental Practice Management</h2>
+          <p className="text-indigo-100 text-lg max-w-md mx-auto">
+            Streamline your clinic operations with our comprehensive patient and appointment tracking system.
+          </p>
+        </motion.div>
+      </div>
 
-        {/* Form */}
-        <form onSubmit={handleLogin} className="space-y-5">
-          {/* Email */}
-          <div>
-            <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-              Email Address
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-3 text-gray-400" size={18} />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full pl-10 pr-4 py-2 rounded-lg 
-                border dark:border-gray-600 
-                bg-white dark:bg-gray-800 
-                text-gray-700 dark:text-gray-200
-                focus:ring-2 focus:ring-indigo-400 
-                focus:outline-none transition-all"
-              />
+      {/* Right Login Form */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 relative">
+        
+      
+        <motion.div 
+          initial={{ opacity: 0, x: 20 }} 
+          animate={{ opacity: 1, x: 0 }}
+          className="w-full max-w-md"
+        >
+          {/* Mobile Logo */}
+          <div className="mb-10 lg:hidden flex flex-col items-center">
+            <div className="bg-indigo-600 p-3 rounded-2xl mb-4 text-white shadow-lg shadow-indigo-200">
+               <Stethoscope size={32} />
             </div>
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Dental PMS</h1>
           </div>
 
-          {/* Password */}
-          <div>
-            <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-3 text-gray-400" size={18} />
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-10 pr-10 py-2 
-                rounded-lg border dark:border-gray-600 
-                bg-white dark:bg-gray-800 
-                text-gray-700 dark:text-gray-200
-                focus:ring-2 focus:ring-indigo-400 
-                focus:outline-none transition-all"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-3 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
+          {/* Form Header */}
+          <div className="mb-8">
+            <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-2">Sign In</h2>
+            <p className="text-gray-500 dark:text-gray-400 font-medium">Please enter your credentials.</p>
           </div>
 
-          {/* Error */}
-          {error && (
-            <p className="text-red-500 text-sm text-center -mt-2">{error}</p>
-          )}
+          <form onSubmit={handleLogin} className="space-y-6" autoComplete="on">
+            {/* Email Field */}
+            <div className="space-y-2">
+              <label htmlFor="email" className="text-sm font-semibold text-gray-700 dark:text-gray-300 ml-1">Email Address</label>
+              <div className="relative group">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-indigo-600 transition-colors" size={20} />
+                <input 
+                  id="email"
+                  type="email" 
+                  required 
+                  value={email} 
+                  onChange={(e) => setEmail(e.target.value)} 
+                  placeholder="admin@dentist.com" 
+                  className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 dark:text-white focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-600 outline-none transition-all" 
+                />
+              </div>
+            </div>
 
-          {/* Submit */}
-          <motion.button
-            type="submit"
-            disabled={loading}
-            whileTap={{ scale: 0.97 }}
-            className="w-full py-2.5 mt-2 
-            bg-indigo-600 hover:bg-indigo-700 
-            dark:bg-indigo-500 dark:hover:bg-indigo-600 
-            text-white font-semibold rounded-lg 
-            transition-all disabled:opacity-60"
-          >
-            {loading ? "Signing in..." : "Login"}
-          </motion.button>
-        </form>
-      </motion.div>
+            {/* Password Field */}
+            <div className="space-y-2">
+              <div className="flex justify-between items-center px-1">
+                <label htmlFor="password" className="text-sm font-semibold text-gray-700 dark:text-gray-300">Password</label>
+                <a href="#" className="text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500">Forgot?</a>
+              </div>
+              <div className="relative group">
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-indigo-600 transition-colors" size={20} />
+                <input 
+                  id="password"
+                  type={showPassword ? "text" : "password"} 
+                  required 
+                  value={password} 
+                  onChange={(e) => setPassword(e.target.value)} 
+                  onKeyUp={checkCapsLock}
+                  placeholder="••••••••" 
+                  className="w-full pl-12 pr-12 py-3.5 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 dark:text-white focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-600 outline-none transition-all" 
+                />
+                <button 
+                  type="button" 
+                  onClick={() => setShowPassword(!showPassword)} 
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+              {capsLockOn && (
+                <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-1 text-amber-600 dark:text-amber-500 text-xs font-bold mt-2 ml-1">
+                   Caps Lock is ON
+                </motion.div>
+              )}
+            </div>
+
+            {/* Submit Button */}
+            <button 
+              type="submit" 
+              disabled={loading} 
+              className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 dark:shadow-none transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-2 text-lg"
+            >
+              {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : <>Sign In <LogIn size={20} /></>}
+            </button>
+          </form>
+
+          {/* Footer */}
+          <p className="text-center mt-10 text-gray-500 dark:text-gray-500 text-sm">
+            © 2026 Dental Practice Management System. All rights reserved.
+          </p>
+        </motion.div>
+      </div>
     </div>
   );
 }

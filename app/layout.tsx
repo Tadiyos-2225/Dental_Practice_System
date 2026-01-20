@@ -25,7 +25,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
   const [loading, setLoading] = useState(true);
 
   // --------------------------
-  //  Load User
+  //  Load User & Auth Guard
   // --------------------------
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
@@ -33,22 +33,22 @@ export default function RootLayout({ children }: RootLayoutProps) {
     if (!storedUser && !isAuthPage) {
       router.replace("/login");
     } else if (storedUser) {
-      setUser(JSON.parse(storedUser));
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch (e) {
+        console.error("Failed to parse user data");
+        router.replace("/login");
+      }
     }
-
     setLoading(false);
   }, [isAuthPage, router]);
 
-  // --------------------------
-  //  Screen Resize Listener
-  // --------------------------
   useEffect(() => {
     const handleResize = () => {
       const mobile = window.innerWidth < 768;
       setIsMobile(mobile);
       if (mobile) setSidebarOpen(false);
     };
-
     handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
@@ -59,92 +59,66 @@ export default function RootLayout({ children }: RootLayoutProps) {
   // --------------------------
   const allowedRoutes: Record<string, string[]> = {
     Admin: ["", "patients", "appointments", "reports", "users", "services", "payments", "settings"],
+    Super_admin: ["", "patients", "appointments", "reports", "users", "services", "payments", "settings"],
     Doctor: ["", "patients", "appointments", "reports"],
     Reception: ["", "patients", "appointments"],
     "Lab Technician": ["", "reports", "patients"],
     Pharmacist: ["", "patients", "billing"],
   };
 
-  const currentModule = pathname.split("/")[1];
-  const role = user?.role?.name;
+  const currentModule = pathname.split("/")[1] || "";
+  // Fix: Extracting name if role is an object, else using string
+  const roleName = user?.role?.name || user?.role || "";
 
+  // Fix: Logic to prevent sidebar from disappearing on base dashboard or authorized routes
   const isAllowed =
-    role &&
-    (allowedRoutes[role]?.includes(currentModule) || currentModule === "unauthorized");
+    isAuthPage ||
+    pathname === "/" || 
+    (roleName && allowedRoutes[roleName]?.includes(currentModule)) ||
+    currentModule === "unauthorized";
 
-  // --------------------------
-  //  Return Layout
-  // --------------------------
   return (
     <html lang="en">
-      <body className="bg-gray-50 h-screen w-screen overflow-hidden">
-
-        {/* -------------------------
-            LOGIN PAGE (Centered)
-        -------------------------- */}
-        {isAuthPage && (
-          <div className="flex items-center justify-center h-full w-full p-4">
-            {children}
+      <body className="bg-white h-screen w-screen overflow-hidden text-gray-900">
+        {isAuthPage ? (
+          <div className="flex items-center justify-center h-full w-full">{children}</div>
+        ) : loading ? (
+          <div className="flex items-center justify-center h-full w-full bg-white">
+            <div className="flex flex-col items-center gap-2">
+              <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+              <p className="text-sm font-medium text-gray-500">Loading Dashboard...</p>
+            </div>
           </div>
-        )}
-
-        {/* -------------------------
-            LOADING SCREEN
-        -------------------------- */}
-        {!isAuthPage && loading && (
-          <div className="flex items-center justify-center h-full w-full text-gray-600">
-            Loading...
-          </div>
-        )}
-
-        {/* -------------------------
-            PERMISSION CHECK
-        -------------------------- */}
-        {!isAuthPage && !loading && !isAllowed && (
-          <div className="flex items-center justify-center h-full w-full">
-            Redirecting...
-          </div>
-        )}
-
-        {/* -------------------------
-            MAIN APPLICATION LAYOUT
-        -------------------------- */}
-        {!isAuthPage && !loading && isAllowed && (
-          <div className="flex h-full w-full">
+        ) : isAllowed ? (
+          <div className="flex h-full w-full overflow-hidden">
             <SidebarClient
               sidebarOpen={sidebarOpen}
               setSidebarOpen={setSidebarOpen}
               collapsed={sidebarCollapsed}
               isMobile={isMobile}
-              userRole={role}
+              userRole={roleName}
             />
-
-            <div className="flex-1 flex flex-col overflow-hidden">
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-white">
               <NavbarClient
                 sidebarOpen={sidebarOpen}
                 toggleSidebar={() => setSidebarOpen(!sidebarOpen)}
                 toggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
               />
-              <main className="p-4 md:p-6 flex-1 overflow-auto">{children}</main>
+              <main className="flex-1 overflow-auto bg-gray-50 p-4 md:p-6">
+                {children}
+              </main>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center h-full w-full bg-white text-center">
+            <div>
+              <h2 className="text-xl font-bold">Access Denied</h2>
+              <p className="text-gray-500">You don't have permission for this module ({currentModule}).</p>
+              <button onClick={() => router.push("/")} className="mt-4 text-blue-600 underline">Back to Dashboard</button>
             </div>
           </div>
         )}
-
-        {/* -------------------------
-            Toast Notifications
-        -------------------------- */}
-        <Toaster
-          position="top-right"
-          toastOptions={{
-            duration: 4000,
-            style: {
-              borderRadius: "8px",
-              background: "#333",
-              color: "#fff",
-              fontSize: "14px",
-            },
-          }}
-        />
+        <Toaster position="top-right" />
       </body>
     </html>
   );
