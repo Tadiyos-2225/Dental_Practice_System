@@ -54,7 +54,9 @@ export const changePassword = async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.id; // user ID from JWT middleware
     const { oldPassword, newPassword, confirmPassword } = req.body;
-
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized: No user ID found in token" });
+    }
     if (!oldPassword || !newPassword || !confirmPassword)
       return res.status(400).json({ message: "All fields are required" });
 

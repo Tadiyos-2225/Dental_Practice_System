@@ -163,7 +163,7 @@ static async getPatientById(req: Request, res: Response) {
 
       const patient = await patientRepo.findOne({
         where: { id },
-        relations: ["assignedDoctor", "appointments", "payments", "medicalRecords", "medicalRecords.doctor", "medicalRecords.service"],
+        relations: ["assignedDoctor", "appointments", "payments", "medicalRecords"],
       });
 
       if (!patient) return res.status(404).json({ message: "Patient not found" });

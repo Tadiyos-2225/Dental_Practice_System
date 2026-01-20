@@ -107,25 +107,26 @@ export class PaymentController {
   }
 
   /** 🔍 Search by patient name or ID */
-  static async searchPaymentsByPatient(req: Request, res: Response) {
-    try {
-      const { query } = req.query;
-      if (!query) return res.status(400).json({ message: "Search query required" });
+static async searchPaymentsByPatient(req: Request, res: Response) {
+  try {
+    const { query } = req.query;
+    if (!query) return res.status(400).json({ message: "Search query required" });
 
-      const payments = await paymentRepo.find({
-        where: [
-          { patient: { firstName: ILike(`%${query}%`) } },
-          { patient: { id: ILike(`%${query}%`) } },
-        ],
-        relations: ["patient", "service"],
-      });
+    const payments = await paymentRepo
+      .createQueryBuilder("payment")
+      .leftJoinAndSelect("payment.patient", "patient")
+      .leftJoinAndSelect("payment.service", "service")
+      .where("LOWER(patient.firstName) LIKE LOWER(:q)", { q: `%${query}%` })
+      .orWhere("LOWER(patient.lastName) LIKE LOWER(:q)", { q: `%${query}%` })
+      .orWhere("CAST(patient.cardNumber AS TEXT) LIKE :q", { q: `%${query}%` })
+      .getMany();
 
-      return res.json(payments);
-    } catch (error) {
-      console.error("Search payments error:", error);
-      return res.status(500).json({ message: "Server error", error });
-    }
+    return res.json(payments);
+  } catch (error) {
+    console.error("Search payments error:", error);
+    return res.status(500).json({ message: "Server error", error });
   }
+}
 
   /** 📄 Get single payment by ID */
   static async getById(req: Request, res: Response) {

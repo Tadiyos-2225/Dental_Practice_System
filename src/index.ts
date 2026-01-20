@@ -39,13 +39,10 @@ app.use((req, res) => {
 
 const PORT = process.env.PORT || 9000;
 
-// Initialize DB and start server
 AppDataSource.initialize()
   .then(async () => {
     console.log('✅ Database connected successfully');
 
-    // Optional: Seed roles
-    // await seedRoles();
 
     app.listen(PORT, () => {
       console.log(`🚀 Server running on http://localhost:${PORT}`);
