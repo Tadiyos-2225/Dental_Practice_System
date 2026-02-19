@@ -6,6 +6,8 @@ import {
   CreateDateColumn,
 } from "typeorm";
 import { Patient } from "./Patient";
+import { MedicalRecord } from "./MedicalRecord";
+import { User } from "./User";
 
 @Entity()
 export class LabResult {
@@ -15,14 +17,24 @@ export class LabResult {
   @ManyToOne(() => Patient, (patient) => patient.labResults, { onDelete: "CASCADE" })
   patient!: Patient;
 
+  @ManyToOne(() => MedicalRecord, (record) => record.labResults, { onDelete: "CASCADE" })
+  medicalRecord!: MedicalRecord;
+
+  // ✅ Lab technician who added this result
+  @ManyToOne(() => User, (user) => user.labResults, { eager: true })
+  labUser!: User;
+
   @Column()
   testName!: string;
 
-  @Column({ type: "text" })
-  result!: string;
-
   @Column({ type: "text", nullable: true })
-  remarks?: string;
+  result?: string;
+
+  @Column({ nullable: true })
+  laboratoryName?: string;
+
+  @Column({ nullable: true })
+  fileUrl?: string;
 
   @CreateDateColumn()
   createdAt!: Date;

@@ -4,6 +4,7 @@ import { Role } from "./Role";
 import { Patient } from "./Patient";
 import { MedicalRecord } from "./MedicalRecord";
 import { Service } from "./Service";
+import { LabResult } from "./Labresult";
 
 @Entity()
 export class User {
@@ -36,6 +37,10 @@ export class User {
 
   @OneToMany(() => Service, (service) => service.doctor)
   serviceId?: Service[];
+  
+ @OneToMany(() => LabResult, (lab) => lab.labUser)
+  labResults?: LabResult[];
+
 
   @CreateDateColumn()
   createdAt!: Date;

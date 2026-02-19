@@ -8,6 +8,6 @@ router.get("/", new ServiceController().getAll);
 router.get("/:id", new ServiceController().getById);
 router.put("/:id", new ServiceController().update);
 router.delete("/:id", new ServiceController().delete);
-// router.get("/patient/:patientId", ServiceController.getServicesByPatient);
+router.get("/patient/:patientId", ServiceController.getServicesByPatient);
 
 export default router ;

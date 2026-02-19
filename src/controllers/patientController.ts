@@ -456,6 +456,7 @@ static async getPatientById(req: Request, res: Response) {
       });
     }
   }
+
   static async getMedicalHistories(req: Request, res: Response) {
     try {
       const { patientId } = req.params;
@@ -469,7 +470,7 @@ static async getPatientById(req: Request, res: Response) {
       });
 
       if (!histories.length) return res.status(404).json({ message: "No medical histories found" });
-
+      
       return res.status(200).json({ count: histories.length, histories });
     } catch (error) {
       console.error("Error fetching medical histories:", error);
@@ -573,6 +574,29 @@ static async getPatientById(req: Request, res: Response) {
       return res.status(500).json({ message: "Server error", error: (err as Error).message });
     }
   }
+static getRecord = async (req: Request, res: Response) => {
+  const { recordId } = req.params;
+
+  try {
+    const record = await medicalRepo
+      .createQueryBuilder("record")
+      .leftJoinAndSelect("record.doctor", "doctor")
+      .leftJoinAndSelect("record.services", "services")
+      .where("record.id = :id", { id: recordId })
+      .getOne();
+
+    if (!record) {
+      return res.status(404).json({ message: "Record not found" });
+    }
+
+    return res.status(200).json(record);
+  } catch (error) {
+    console.error("Error fetching record:", error);
+    return res.status(500).json({ message: "Failed to fetch record", error: (error as Error).message });
+  }
+};
+
+
 }
 
 export const patientRoutes = Router();

@@ -1,6 +1,7 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn } from "typeorm";
 import { Patient } from "./Patient";
 import { Service } from "./Service";
+import { RequestedService } from "./RequestedService ";
 
 @Entity()
 export class Payment {
@@ -10,8 +11,8 @@ export class Payment {
   @ManyToOne(() => Patient, (patient) => patient.payments, { onDelete: "CASCADE" })
   patient: Patient;
 
-  @ManyToOne(() => Service, (service) => service.payments, { onDelete: "CASCADE" })
-  service: Service;
+  
+ @ManyToOne(() => RequestedService, (requestedService) => requestedService.payments, { eager: true, onDelete: "CASCADE", }) requestedService: RequestedService;
 
   @Column("decimal", { precision: 10, scale: 2 })
   amountPaid: number;
@@ -22,6 +23,7 @@ export class Payment {
   @Column("decimal", { precision: 10, scale: 2 })
   remainingBalance: number;
 
+  
   @CreateDateColumn()
   createdAt: Date;
 }

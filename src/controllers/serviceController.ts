@@ -83,7 +83,6 @@ export class ServiceController {
         price: existingService.price,
         doctor,
         description: description || existingService.description,
-        status: "Pending",
         appointments: [], // optional if using appointment later
       });
 
@@ -103,35 +102,36 @@ export class ServiceController {
     }
   }
  static async getServicesByPatient(req: Request, res: Response) {
-    try {
-      const { patientId } = req.params;
-      const { doctorId } = req.query; 
+  try {
+    const { patientId } = req.params;
+    const { doctorId } = req.query;
 
-      
-      const patient = await AppDataSource.getRepository(Patient).findOne({
-        where: { id: patientId },
-        relations: ["assignedDoctor"],
-      });
+    const patient = await AppDataSource.getRepository(Patient).findOne({
+      where: { id: patientId },
+      relations: ["assignedDoctor"],
+    });
 
-      if (!patient) {
-        return res.status(404).json({ message: "Patient not found" });
-      }
+    if (!patient) return res.status(404).json({ message: "Patient not found" });
 
-      
-      if (doctorId && patient.assignedDoctor?.id !== doctorId) {
-        return res.status(403).json({ message: "Access denied" });
-      }
-
-      const services = await serviceRepo.find({
-        where: { doctor: { id: patient.assignedDoctor?.id }, appointments: { patient: { id: patientId } } },
-        relations: ["appointments"],
-        order: { id: "DESC" },
-      });
-
-      return res.status(200).json(services);
-    } catch (error) {
-      console.error("Error fetching services:", error);
-      return res.status(500).json({ message: "Internal server error" });
+    if (doctorId && patient.assignedDoctor?.id.toString() !== doctorId.toString()) {
+      return res.status(403).json({ message: "Access denied" });
     }
+
+    const services = await serviceRepo
+      .createQueryBuilder("service")
+      .leftJoinAndSelect("service.appointments", "appointment")
+      .leftJoinAndSelect("appointment.patient", "appointmentPatient")
+      .leftJoinAndSelect("service.doctor", "doctor")
+      .where("appointmentPatient.id = :patientId", { patientId })
+      .andWhere("doctor.id = :doctorId", { doctorId: patient.assignedDoctor?.id })
+      .orderBy("service.id", "DESC")
+      .getMany();
+
+    return res.status(200).json(services);
+  } catch (error) {
+    console.error("Error fetching services:", error);
+    return res.status(500).json({ message: "Internal server error" });
   }
+}
+
 }

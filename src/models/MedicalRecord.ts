@@ -1,19 +1,8 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  ManyToOne,
-  OneToMany,
-  CreateDateColumn,
-  ManyToMany,
-  JoinColumn,
-  JoinTable,
-} from "typeorm";
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, CreateDateColumn } from "typeorm";
 import { Patient } from "./Patient";
 import { User } from "./User";
-import { Service } from "./Service";
-
-import { MedicalNote } from "./MedicalNote";
+import { RequestedService } from "./RequestedService ";
+import { Payment } from "./Payment";
 
 @Entity()
 export class MedicalRecord {
@@ -35,21 +24,19 @@ export class MedicalRecord {
   @ManyToOne(() => User, (doctor) => doctor.medicalRecords, { nullable: false })
   doctor: User;
 
-  @ManyToMany(() => Service, (service) => service.medicalRecords, { nullable: true })
-  @JoinTable()
-  services?: Service[];
+  // ✅ Correct relation: one record can have many requested services
+  @OneToMany(() => RequestedService, (requestedService) => requestedService.medicalRecord, { cascade: true })
+  services?: RequestedService[];
 
-
-
-  @OneToMany(() => MedicalNote, (note) => note.medicalRecord, { cascade: true })
-  notes?: MedicalNote[];
-
-@Column({ type: "json", nullable: true })
-documents?: { filename: string; url: string }[];
   @Column({ type: "json", nullable: true })
-files: { filename: string; url: string }[];
+  documents?: { filename: string; url: string }[];
+
+  @Column({ type: "json", nullable: true })
+  files?: { filename: string; url: string }[];
+  @OneToMany(() => Payment, (payment) => payment.requestedService)
+  payments?: Payment[];
 
   @CreateDateColumn()
   createdAt: Date;
-  
+  labResults: any;
 }

@@ -18,7 +18,7 @@ export class Appointment {
   appointmentDate: Date;
 
   @Column({ default: "Pending" })
-  status: string; // Pending | Confirmed | Completed | Cancelled
+  status: string; 
 
   @CreateDateColumn()
   createdAt: Date;

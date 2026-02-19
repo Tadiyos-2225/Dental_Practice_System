@@ -10,7 +10,7 @@ router.get("/:type", ReportController.generateReport);
 router.get("/", ReportController.getReports);
 
 // Get a specific report by ID
-router.get("/:id", ReportController.getReportById);
+// router.get("/:id", ReportController.getReportById);
 router.get("/revenue/monthly", ReportController.monthlyRevenue);
 
 export default router;

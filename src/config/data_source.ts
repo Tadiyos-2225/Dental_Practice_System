@@ -7,7 +7,8 @@ import { Patient } from '../models/Patient';
 import { Payment } from '../models/Payment';
 import { Appointment } from '../models/Appointment';
 import { MedicalRecord } from '../models/MedicalRecord';
-import { MedicalNote } from "../models/MedicalNote";
+import { LabResult } from '../models/Labresult';
+import { RequestedService } from '../models/RequestedService ';
 
 
 import { Report } from '../models/Report';
@@ -23,7 +24,7 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASS || 'postgres',
   database: process.env.DB_NAME || 'Dental-practice',
-  entities: [User,Role,Service,Patient,Payment,Appointment,Report,MedicalRecord,MedicalNote],
+  entities: [User,Role,Service,Patient,Payment,Appointment,Report,MedicalRecord,LabResult,RequestedService],
   synchronize: true, 
   logging: true,
 });

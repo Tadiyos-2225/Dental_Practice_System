@@ -18,18 +18,14 @@ export class Service {
   @ManyToOne(() => User, (user) => user.serviceId, { eager: true, nullable: true })
   doctor: User; 
 
-  @Column({ default: "Pending" })
-  status: string;
-
   @Column({ nullable: true, type: "text" })
   description?: string;
 
   @OneToMany(() => Appointment, (appointment) => appointment.service)
   appointments?: Appointment[];
 
-  @OneToMany(() => Payment, (payment) => payment.service)
-  payments?: Payment[];
 
   @OneToMany(() => MedicalRecord, (record) => record.services)
   medicalRecords?: MedicalRecord[];
+  labResults: any;
 }

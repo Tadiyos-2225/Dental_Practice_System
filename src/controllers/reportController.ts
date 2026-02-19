@@ -2,13 +2,13 @@ import { Request, Response } from "express";
 import { AppDataSource } from "../config/data_source";
 import { Payment } from "../models/Payment";
 import { Patient } from "../models/Patient";
-import { Service } from "../models/Service";
+import { RequestedService } from "../models/RequestedService ";
 import { Between, Like } from "typeorm";
 import { Parser as Json2csvParser } from "json2csv";
 
 const paymentRepo = AppDataSource.getRepository(Payment);
 const patientRepo = AppDataSource.getRepository(Patient);
-const serviceRepo = AppDataSource.getRepository(Service);
+const requestedServiceRepo = AppDataSource.getRepository(RequestedService);
 
 export class ReportController {
   // ------------------ Generate Report ------------------
@@ -39,19 +39,16 @@ export class ReportController {
 
       const where: any = { createdAt: Between(startDate, now) };
 
-      if (patientName) where.patient = { firstName: Like(`%${patientName}%`) };
-      if (cardNumber) where.patient = { cardNumber: Like(`%${cardNumber}%`) };
-      if (serviceName) where.service = { name: Like(`%${serviceName}%`) };
-
       const payments = await paymentRepo.find({
         where,
-        relations: ["patient", "service"],
+        relations: ["patient", "requestedService", "requestedService.baseService"],
       });
 
       let reports = payments.map((payment) => {
-        const serviceCost = payment.service?.price || 0;
-        const amountPaid = Number(payment.amountPaid ?? 0);
-        const remainingBalance = serviceCost - amountPaid;
+        const serviceCost = payment.requestedService?.baseService?.price || 0;
+        const discount = Number(payment.requestedService?.discount ?? 0);
+        const amountPaid = Number(payment.requestedService?.paid_balance ?? 0);
+        const remainingBalance = Number(payment.requestedService?.due_balance ?? serviceCost - discount - amountPaid);
 
         return {
           id: payment.id,
@@ -59,20 +56,31 @@ export class ReportController {
           patientName: payment.patient
             ? `${payment.patient.firstName} ${payment.patient.lastName}`
             : "N/A",
-          serviceName: payment.service?.name || "N/A",
+          serviceName: payment.requestedService?.baseService?.name || "N/A",
           serviceCost,
+          discount,
           amountPaid,
           remainingBalance,
-          paymentStatus: remainingBalance > 0 ? "Partial" : "Paid",
+          paymentStatus: payment.requestedService?.payment_status || "Pending",
           createdAt: payment.createdAt
-            ? new Date(payment.createdAt).toLocaleDateString("en-GB") // dd/mm/yyyy
+            ? new Date(payment.createdAt).toLocaleDateString("en-GB")
             : "",
         };
       });
 
-      if (paymentStatus) {
-        reports = reports.filter((r) => r.paymentStatus === paymentStatus);
-      }
+      if (patientName)
+        reports = reports.filter((r) =>
+          r.patientName.toLowerCase().includes((patientName as string).toLowerCase())
+        );
+      if (cardNumber)
+        reports = reports.filter((r) =>
+          r.cardNumber.toLowerCase().includes((cardNumber as string).toLowerCase())
+        );
+      if (serviceName)
+        reports = reports.filter((r) =>
+          r.serviceName.toLowerCase().includes((serviceName as string).toLowerCase())
+        );
+      if (paymentStatus) reports = reports.filter((r) => r.paymentStatus === paymentStatus);
 
       return res.status(200).json({ data: reports });
     } catch (error) {
@@ -98,7 +106,7 @@ export class ReportController {
       }
 
       const [payments, total] = await paymentRepo.findAndCount({
-        relations: ["patient", "service"],
+        relations: ["patient", "requestedService", "requestedService.baseService"],
         where: startDate || endDate ? { createdAt: dateFilter } : {},
         skip,
         take: limit,
@@ -106,9 +114,10 @@ export class ReportController {
       });
 
       let reports = payments.map((payment) => {
-        const serviceCost = payment.service?.price || 0;
-        const amountPaid = Number(payment.amountPaid ?? 0);
-        const remainingBalance = serviceCost - amountPaid;
+        const serviceCost = payment.requestedService?.baseService?.price || 0;
+        const discount = Number(payment.requestedService?.discount ?? 0);
+        const amountPaid = Number(payment.requestedService?.paid_balance ?? 0);
+        const remainingBalance = Number(payment.requestedService?.due_balance ?? serviceCost - discount - amountPaid);
 
         return {
           id: payment.id,
@@ -116,11 +125,12 @@ export class ReportController {
           patientName: payment.patient
             ? `${payment.patient.firstName} ${payment.patient.lastName}`
             : "N/A",
-          serviceName: payment.service?.name || "N/A",
+          serviceName: payment.requestedService?.baseService?.name || "N/A",
           serviceCost,
+          discount,
           amountPaid,
           remainingBalance,
-          paymentStatus: remainingBalance > 0 ? "Partial" : "Paid",
+          paymentStatus: payment.requestedService?.payment_status || "Pending",
           createdAt: new Date(payment.createdAt).toLocaleDateString("en-GB"),
         };
       });
@@ -145,49 +155,13 @@ export class ReportController {
     }
   }
 
-  // ------------------ Get Report by ID ------------------
-  static async getReportById(req: Request, res: Response) {
-    try {
-      const { id } = req.params;
-      const payment = await paymentRepo.findOne({
-        where: { id },
-        relations: ["patient", "service"],
-      });
-
-      if (!payment) return res.status(404).json({ message: "Report not found" });
-
-      const serviceCost = payment.service?.price || 0;
-      const amountPaid = Number(payment.amountPaid ?? 0);
-      const remainingBalance = serviceCost - amountPaid;
-
-      const report = {
-        id: payment.id,
-        cardNumber: payment.patient?.cardNumber || "N/A",
-        patientName: payment.patient
-          ? `${payment.patient.firstName} ${payment.patient.lastName}`
-          : "N/A",
-        serviceName: payment.service?.name || "N/A",
-        serviceCost,
-        amountPaid,
-        remainingBalance,
-        paymentStatus: remainingBalance > 0 ? "Partial" : "Paid",
-        createdAt: new Date(payment.createdAt).toLocaleDateString("en-GB"),
-      };
-
-      return res.status(200).json({ data: report });
-    } catch (error) {
-      console.error("Error fetching report:", error);
-      return res.status(500).json({ message: "Internal server error" });
-    }
-  }
-
   // ------------------ Export Reports ------------------
   static async exportReports(req: Request, res: Response) {
     try {
       const { patientName, serviceName, paymentStatus, startDate, endDate } = req.query;
 
       const payments = await paymentRepo.find({
-        relations: ["patient", "service"],
+        relations: ["patient", "requestedService", "requestedService.baseService"],
         where:
           startDate || endDate
             ? { createdAt: Between(new Date(startDate as string), new Date(endDate as string)) }
@@ -195,20 +169,22 @@ export class ReportController {
       });
 
       let reports = payments.map((payment) => {
-        const serviceCost = payment.service?.price || 0;
-        const amountPaid = Number(payment.amountPaid ?? 0);
-        const remainingBalance = serviceCost - amountPaid;
+        const serviceCost = payment.requestedService?.baseService?.price || 0;
+        const discount = Number(payment.requestedService?.discount ?? 0);
+        const amountPaid = Number(payment.requestedService?.paid_balance ?? 0);
+        const remainingBalance = Number(payment.requestedService?.due_balance ?? serviceCost - discount - amountPaid);
 
         return {
           cardNumber: payment.patient?.cardNumber || "N/A",
           patientName: payment.patient
             ? `${payment.patient.firstName} ${payment.patient.lastName}`
             : "N/A",
-          serviceName: payment.service?.name || "N/A",
+          serviceName: payment.requestedService?.baseService?.name || "N/A",
           serviceCost,
+          discount,
           amountPaid,
           remainingBalance,
-          paymentStatus: remainingBalance > 0 ? "Partial" : "Paid",
+          paymentStatus: payment.requestedService?.payment_status || "Pending",
           createdAt: new Date(payment.createdAt).toLocaleDateString("en-GB"),
         };
       });
@@ -234,26 +210,36 @@ export class ReportController {
       return res.status(500).json({ message: "Internal server error" });
     }
   }
-   static async monthlyRevenue(req: Request, res: Response) {
-    try {
-      const now = new Date();
-      const year = now.getFullYear();
-      const data: { month: string; revenue: number }[] = [];
 
-      for (let m = 0; m < 12; m++) {
-        const start = new Date(year, m, 1);
-        const end = new Date(year, m + 1, 0, 23, 59, 59);
-        const payments = await paymentRepo.find({
-          where: { createdAt: Between(start, end) },
-        });
-        const revenue = payments.reduce((acc, p) => acc + Number(p.amountPaid || 0), 0);
-        data.push({ month: start.toLocaleString("default", { month: "short" }), revenue });
-      }
+  // ------------------ Monthly Revenue ------------------
+  // ------------------ Monthly Revenue ------------------
+static async monthlyRevenue(req: Request, res: Response) {
+  try {
+    const now = new Date();
+    const year = now.getFullYear();
+    const data: { month: string; revenue: number }[] = [];
 
-      res.json(data);
-    } catch (err) {
-      console.error(err);
-      res.status(500).json({ message: "Internal server error" });
+    for (let m = 0; m < 12; m++) {
+      const start = new Date(year, m, 1);
+      const end = new Date(year, m + 1, 0, 23, 59, 59);
+
+      const payments = await paymentRepo.find({
+        where: { createdAt: Between(start, end) },
+      });
+
+      // Sum up all payments for the month
+      const revenue = payments.reduce((acc, p) => acc + Number(p.amountPaid || 0), 0);
+
+      data.push({
+        month: start.toLocaleString("default", { month: "short" }), // e.g. Jan, Feb
+        revenue,
+      });
     }
+
+    return res.json(data);
+  } catch (err) {
+    console.error("Error generating monthly revenue:", err);
+    return res.status(500).json({ message: "Internal server error" });
   }
+}
 }

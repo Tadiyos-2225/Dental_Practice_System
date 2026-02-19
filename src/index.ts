@@ -11,6 +11,8 @@ import patientRoutes from './routes/patientRoutes';
 import appointmentRoutes from './routes/appointmentRoutes';
 import reportRoutes from './routes/reportRoutes';
 import roleRoutes from './routes/roleRoutes';
+import labRoutes from './routes/labRoutes'
+import recordRoutes from './routes/recordRoutes';
 dotenv.config(); 
 
 const app = express();
@@ -29,7 +31,9 @@ app.use('/payments',paymentRoutes);
 app.use('/appointments',appointmentRoutes);
 app.use('/reports',reportRoutes);
 app.use('/roles',roleRoutes);
-// 404 handler
+app.use('/lab',labRoutes);
+app.use('/record',recordRoutes);
+  // 404 handler
 app.use((req, res) => {
   res.status(404).json({
     success: false,
