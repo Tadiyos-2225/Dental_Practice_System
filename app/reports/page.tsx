@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Eye, Loader2, Filter, Download, X } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { Eye, Loader2, Filter, Download, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { BASE_API_URL, authFetch } from "@/lib/api";
 import * as XLSX from "xlsx";
 
 interface Report {
@@ -25,6 +26,10 @@ export default function ReportsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [serviceFilter, setServiceFilter] = useState<string>("");
 
+  /* ---------- PAGINATION ---------- */
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
   // Extract unique services for filter dropdown
   const services = Array.from(new Set(reports.map((r) => r.serviceName)));
 
@@ -32,20 +37,25 @@ export default function ReportsPage() {
     fetchReports();
   }, []);
 
+  /* Reset page when filters change */
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [startDate, endDate, statusFilter, serviceFilter, pageSize]);
+
   const fetchReports = async () => {
     try {
       setLoading(true);
-      const res = await fetch("http://localhost:9000/reports");
+      const res = await authFetch(`${BASE_API_URL}/reports`);
       if (!res.ok) throw new Error("Failed to fetch reports");
 
       const data = await res.json();
       const parsedReports: Report[] = Array.isArray(data.data)
         ? data.data.map((r: Report) => ({
-            ...r,
-            serviceCost: Number(r.serviceCost ?? 0),
-            amountPaid: Number(r.amountPaid ?? 0),
-            remainingBalance: Number(r.remainingBalance ?? 0),
-          }))
+          ...r,
+          serviceCost: Number(r.serviceCost ?? 0),
+          amountPaid: Number(r.amountPaid ?? 0),
+          remainingBalance: Number(r.remainingBalance ?? 0),
+        }))
         : [];
 
       setReports(parsedReports);
@@ -57,16 +67,28 @@ export default function ReportsPage() {
   };
 
   const formatCurrency = (value: number | undefined) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value ?? 0);
+    `Birr ${(value ?? 0).toFixed(2)}`;
 
-  const filteredReports = reports.filter((r) => {
-    const matchesService = serviceFilter ? r.serviceName === serviceFilter : true;
-    const matchesStatus = statusFilter ? r.paymentStatus === statusFilter : true;
-    const matchesStartDate = startDate ? new Date(r.createdAt) >= new Date(startDate) : true;
-    const matchesEndDate = endDate ? new Date(r.createdAt) <= new Date(endDate) : true;
-    return matchesService && matchesStatus && matchesStartDate && matchesEndDate;
-  });
+  /* ---------- FILTERING ---------- */
+  const filteredReports = useMemo(() => {
+    return reports.filter((r) => {
+      const matchesService = serviceFilter ? r.serviceName === serviceFilter : true;
+      const matchesStatus = statusFilter ? r.paymentStatus === statusFilter : true;
+      const matchesStartDate = startDate ? new Date(r.createdAt) >= new Date(startDate) : true;
+      const matchesEndDate = endDate ? new Date(r.createdAt) <= new Date(endDate) : true;
+      return matchesService && matchesStatus && matchesStartDate && matchesEndDate;
+    });
+  }, [reports, serviceFilter, statusFilter, startDate, endDate]);
 
+  /* ---------- PAGINATED DATA ---------- */
+  const totalPages = Math.ceil(filteredReports.length / pageSize);
+
+  const paginatedReports = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredReports.slice(start, start + pageSize);
+  }, [filteredReports, currentPage, pageSize]);
+
+  /* ---------- EXPORT ---------- */
   const downloadExcel = () => {
     if (!filteredReports.length) return;
 
@@ -94,73 +116,77 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6 p-4">
-      <h2 className="text-2xl font-bold flex items-center gap-2">
-        <Filter size={20} /> Reports
-      </h2>
+    <div className="p-6 space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+        <h1 className="text-2xl font-bold flex items-center gap-3 text-brand-dark">
+          <Filter className="text-brand-blue" size={28} /> Financial Reports
+        </h1>
+      </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 items-center mb-4">
-        <label className="flex items-center gap-1">
-          From:
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="border rounded px-2 py-1"
-          />
-        </label>
-        <label className="flex items-center gap-1">
-          To:
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="border rounded px-2 py-1"
-          />
-        </label>
-        <label className="flex items-center gap-1">
-          Status:
+      {/* Filters Overlay-style Bar */}
+      <div className="bg-white p-2 pl-4 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap items-center gap-4">
+        <div className="flex items-center gap-3 flex-1 min-w-[500px]">
+          <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider">
+            <span>From:</span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="bg-gray-50 border-none rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-brand-blue/20 outline-none text-gray-700"
+            />
+          </div>
+          <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider">
+            <span>To:</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="bg-gray-50 border-none rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-brand-blue/20 outline-none text-gray-700"
+            />
+          </div>
+
+          <div className="h-6 w-px bg-gray-100 mx-2" />
+
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="border rounded px-2 py-1"
+            className="bg-gray-50 border-none rounded-lg px-3 py-2 text-sm font-bold text-gray-600 focus:ring-1 focus:ring-brand-blue/20 outline-none"
           >
-            <option value="">All</option>
+            <option value="">All Statuses</option>
             <option value="Paid">Paid</option>
             <option value="Partial">Partial</option>
             <option value="Unpaid">Unpaid</option>
           </select>
-        </label>
-        <label className="flex items-center gap-1">
-          Service:
+
           <select
             value={serviceFilter}
             onChange={(e) => setServiceFilter(e.target.value)}
-            className="border rounded px-2 py-1"
+            className="bg-gray-50 border-none rounded-lg px-3 py-2 text-sm font-bold text-gray-600 focus:ring-1 focus:ring-brand-blue/20 outline-none max-w-[150px]"
           >
-            <option value="">All</option>
+            <option value="">All Services</option>
             {services.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
             ))}
           </select>
-        </label>
+        </div>
 
-        <button
-          onClick={clearFilters}
-          className="flex items-center gap-1 px-3 py-1 bg-gray-400 text-white rounded hover:bg-gray-500"
-        >
-          <X size={16} /> Clear
-        </button>
+        <div className="flex items-center gap-2 pr-2">
+          <button
+            onClick={clearFilters}
+            className="flex items-center gap-2 bg-gray-100 text-gray-600 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-gray-200 transition-colors"
+          >
+            <X size={16} /> Clear
+          </button>
 
-        <button
-          onClick={downloadExcel}
-          className="flex items-center gap-1 px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700"
-        >
-          <Download size={16} /> Export
-        </button>
+          <button
+            onClick={downloadExcel}
+            className="flex items-center gap-2 bg-green text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
+          >
+            <Download size={16} /> Export Excel
+          </button>
+        </div>
       </div>
 
       {/* Reports Table */}
@@ -168,81 +194,178 @@ export default function ReportsPage() {
         <div className="flex justify-center py-10">
           <Loader2 className="animate-spin" size={28} />
         </div>
-      ) : filteredReports.length > 0 ? (
-        <div className="overflow-x-auto bg-white shadow rounded">
-          <table className="min-w-full table-auto">
-            <thead className="bg-gray-700 text-white">
-              <tr>
-                <th className="px-4 py-2 text-left">Patient</th>
-                <th className="px-4 py-2 text-left">Service</th>
-                <th className="px-4 py-2 text-left">Payment Status</th>
-                <th className="px-4 py-2 text-left">Total</th>
-                <th className="px-4 py-2 text-left">Paid</th>
-                <th className="px-4 py-2 text-left">Balance</th>
-                <th className="px-4 py-2 text-left">Date</th>
-                <th className="px-4 py-2 text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredReports.map((r) => (
-                <tr key={r.id} className="border-b hover:bg-gray-50">
-                  <td className="px-4 py-2">{r.patientName}</td>
-                  <td className="px-4 py-2">{r.serviceName}</td>
-                  <td
-                    className={`px-4 py-2 font-semibold ${
-                      r.paymentStatus === "Paid"
-                        ? "text-green-600"
-                        : r.paymentStatus === "Partial"
-                        ? "text-yellow-500"
-                        : "text-red-500"
-                    }`}
-                  >
-                    {r.paymentStatus}
-                  </td>
-                  <td className="px-4 py-2 text-purple-700">{formatCurrency(r.serviceCost)}</td>
-                  <td className="px-4 py-2 text-green-600">{formatCurrency(r.amountPaid)}</td>
-                  <td className="px-4 py-2 text-red-600">{formatCurrency(r.remainingBalance)}</td>
-                  <td className="px-4 py-2">{new Date(r.createdAt).toLocaleDateString()}</td>
-                  <td className="px-4 py-2 text-center">
-                    <button
-                      onClick={() => setSelectedReport(r)}
-                      className="p-2 rounded hover:bg-gray-100"
-                    >
-                      <Eye size={16} />
-                    </button>
-                  </td>
+      ) : paginatedReports.length > 0 ? (
+        <>
+          <div className="overflow-x-auto bg-white rounded-lg shadow-sm border border-gray-100">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-black/85 text-white">
+                <tr>
+                  <th className="p-4 font-bold tracking-wide">Patient</th>
+                  <th className="p-4 font-bold tracking-wide">Service</th>
+                  <th className="p-4 font-bold tracking-wide">Payment Status</th>
+                  <th className="p-4 font-bold tracking-wide">Total</th>
+                  <th className="p-4 font-bold tracking-wide">Paid</th>
+                  <th className="p-4 font-bold tracking-wide">Balance</th>
+                  <th className="p-4 font-bold tracking-wide">Date</th>
+                  <th className="p-4 font-bold tracking-wide text-center">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {paginatedReports.map((r) => (
+                  <tr key={r.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
+                    <td className="p-4 font-semibold text-gray-900">{r.patientName}</td>
+                    <td className="p-4 text-gray-600">{r.serviceName}</td>
+                    <td className="p-4">
+                      <span className={`px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${r.paymentStatus === "Paid" ? "bg-green-50 text-brand-green" :
+                        r.paymentStatus === "Partial" ? "bg-yellow-500 text-brand-yellow" :
+                          "bg-red-50 text-brand-red"
+                        }`}>
+                        {r.paymentStatus}
+                      </span>
+                    </td>
+                    <td className="p-4 font-bold text-gray-900">
+                      {formatCurrency(r.serviceCost)}
+                    </td>
+                    <td className="p-4 font-bold text-brand-green">
+                      {formatCurrency(r.amountPaid)}
+                    </td>
+                    <td className="p-4 font-bold text-brand-red">
+                      {formatCurrency(r.remainingBalance)}
+                    </td>
+                    <td className="p-4 text-gray-500 text-xs">
+                      {new Date(r.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="p-4 text-center">
+                      <button
+                        onClick={() => setSelectedReport(r)}
+                        className="text-brand-blue hover:text-opacity-80 transition-colors p-1"
+                      >
+                        <Eye size={18} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-4 mt-6">
+            <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+              Showing{" "}
+              <span className="text-brand-dark">{(currentPage - 1) * pageSize + 1}</span>–
+              <span className="text-brand-dark">{Math.min(currentPage * pageSize, filteredReports.length)}</span> of{" "}
+              <span className="text-brand-dark">{filteredReports.length}</span> results
+            </div>
+
+            <div className="flex items-center gap-3">
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="bg-white border border-gray-100 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-600 outline-none"
+              >
+                {[5, 10, 20, 50].map((n) => (
+                  <option key={n} value={n}>
+                    {n} per page
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-1 bg-white border border-gray-100 rounded-xl p-1">
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="p-1.5 rounded-lg hover:bg-gray-50 disabled:opacity-30 transition-colors"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+
+                {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
+                  const page = i + 1;
+                  return (
+                    <button
+                      key={page}
+                      onClick={() => setCurrentPage(page)}
+                      className={`min-w-[32px] h-8 rounded-lg text-xs font-bold transition-all ${currentPage === page
+                        ? "bg-black/85 text-white shadow-sm"
+                        : "text-gray-500 hover:bg-gray-50"
+                        }`}
+                    >
+                      {page}
+                    </button>
+                  );
+                })}
+
+                <button
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-lg hover:bg-gray-50 disabled:opacity-30 transition-colors"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
       ) : (
         <div className="text-center py-10 text-gray-500">No reports found.</div>
       )}
 
       {/* Report Details Modal */}
       {selectedReport && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded shadow-lg max-w-md w-full">
-            <h3 className="text-lg font-semibold mb-3">
-              {selectedReport.serviceName} - Report Details
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white p-8 rounded-xl shadow-2xl max-w-md w-full relative">
+            <button onClick={() => setSelectedReport(null)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors">
+              <X size={20} />
+            </button>
+            <h3 className="text-xl font-bold text-dark mb-6">
+              Financial Report Details
             </h3>
-            <p className="text-gray-700 mb-2">
-              Patient: {selectedReport.patientName}
+            <p className="text-sm font-bold text-red border-b border-red/10 pb-4 mb-6">
+              {selectedReport.serviceName}
             </p>
-            <div className="border-t pt-3 space-y-2 text-sm">
-              <p><strong>Total:</strong> {formatCurrency(selectedReport.serviceCost)}</p>
-              <p><strong>Paid:</strong> {formatCurrency(selectedReport.amountPaid)}</p>
-              <p><strong>UnPaid:</strong> {formatCurrency(selectedReport.remainingBalance)}</p>
-              <p><strong>Status:</strong> {selectedReport.paymentStatus}</p>
-              <p><strong>Date:</strong> {new Date(selectedReport.createdAt).toLocaleDateString()}</p>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center text-sm">
+                <span className="text-gray-500">Patient:</span>
+                <span className="font-bold text-dark">{selectedReport.patientName}</span>
+              </div>
+
+              <div className="pt-4 space-y-3 border-t border-gray-50 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-500 font-medium">Total Cost:</span>
+                  <span className="font-bold text-dark">{formatCurrency(selectedReport.serviceCost)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500 font-medium">Amount Paid:</span>
+                  <span className="font-bold text-green">{formatCurrency(selectedReport.amountPaid)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500 font-medium">Balance Due:</span>
+                  <span className="font-bold text-red">{formatCurrency(selectedReport.remainingBalance)}</span>
+                </div>
+                <div className="flex justify-between pt-2">
+                  <span className="text-gray-500 font-medium">Payment Status:</span>
+                  <span className={`px-3 py-0.5 rounded-full text-[10px] font-bold uppercase ${selectedReport.paymentStatus === "Paid" ? "bg-green-50 text-green" :
+                    selectedReport.paymentStatus === "Partial" ? "bg-yellow-500 text-yellow" : "bg-red-50 text-red"
+                    }`}>
+                    {selectedReport.paymentStatus}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500 font-medium">Report Date:</span>
+                  <span className="text-gray-600">{new Date(selectedReport.createdAt).toLocaleDateString()}</span>
+                </div>
+              </div>
             </div>
-            <div className="mt-4 flex justify-end">
+
+            <div className="mt-8">
               <button
                 onClick={() => setSelectedReport(null)}
-                className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
+                className="w-full py-2.5 bg-gray-100 text-gray-600 rounded-lg text-sm font-bold hover:bg-gray-200 transition-all"
               >
-                Close
+                Close Details
               </button>
             </div>
           </div>

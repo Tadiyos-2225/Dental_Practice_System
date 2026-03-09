@@ -2,18 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import api, { BASE_API_URL, authFetch } from "@/lib/api";
 import {
-  Users,
+  Users as UsersIcon,
   Calendar,
   CreditCard,
   PlusCircle,
   Stethoscope,
   UserCog,
+  LayoutDashboard,
 } from "lucide-react";
 
 interface Patient {
   id: string;
   createdAt: string;
+  assignedDoctor?: {
+    id: string;
+  };
 }
 
 interface Appointment {
@@ -39,6 +44,20 @@ export default function DashboardPage() {
   const [doctorsCount, setDoctorsCount] = useState(0);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [providerMode, setProviderMode] = useState(false);
+  const [user, setUser] = useState<any>(null);
+
+  useEffect(() => {
+    const savedUser = localStorage.getItem("user");
+    if (savedUser) {
+      const parsedUser = JSON.parse(savedUser);
+      setUser(parsedUser);
+      // Default to provider mode if the user is a doctor
+      if (parsedUser.role === "doctor") {
+        setProviderMode(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -47,10 +66,10 @@ export default function DashboardPage() {
 
         const [patientsRes, todayAppointmentsRes, appointmentsRes, doctorsRes] =
           await Promise.all([
-            fetch("http://localhost:9000/patients"),
-            fetch("http://localhost:9000/appointments/today"),
-            fetch("http://localhost:9000/appointments"),
-            fetch("http://localhost:9000/users/doctors"),
+            authFetch(`${BASE_API_URL}/patients`),
+            authFetch(`${BASE_API_URL}/appointments/today`),
+            authFetch(`${BASE_API_URL}/appointments`),
+            authFetch(`${BASE_API_URL}/users/doctors`),
           ]);
 
         const patientsData: Patient[] = await patientsRes.json();
@@ -58,26 +77,43 @@ export default function DashboardPage() {
         const appointmentsData: Appointment[] = await appointmentsRes.json();
         const doctorsData: Doctor[] = await doctorsRes.json();
 
-        // ✅ Patients created today
         const today = new Date().toISOString().split("T")[0];
-        const todayPatientsCount = patientsData.filter((p) =>
+
+        // ✅ Filter data if provider mode is active and user is a doctor
+        let filteredPatients = patientsData;
+        let displayAppointments = appointmentsData;
+
+        if (providerMode && user?.role === "doctor") {
+          filteredPatients = patientsData.filter(p => p.assignedDoctor?.id === user.id);
+          // For today's list, we'll filter the full appointments list by date and doctor
+          displayAppointments = appointmentsData.filter(a =>
+            a.appointmentDate?.startsWith(today) &&
+            (a as any).patient?.assignedDoctor?.id === user.id
+          );
+        } else {
+          // Normal mode: only filter by date for the list
+          displayAppointments = appointmentsData.filter(a =>
+            a.appointmentDate?.startsWith(today)
+          );
+        }
+
+        // ✅ Calculate Stats
+        const todayPatientsCount = filteredPatients.filter((p) =>
           p.createdAt?.startsWith(today)
         ).length;
 
         setPatientsToday(todayPatientsCount);
 
-        // ✅ Appointments today
-        setAppointmentsToday(Number(todayAppointmentsData?.total || 0));
+        // If in provider mode, appointmentsToday should reflect the doctor's count
+        if (providerMode && user?.role === "doctor") {
+          setAppointmentsToday(displayAppointments.length);
+        } else {
+          setAppointmentsToday(Number(todayAppointmentsData?.total || 0));
+        }
 
-        // ✅ Doctors count
         setDoctorsCount(Array.isArray(doctorsData) ? doctorsData.length : 0);
+        setAppointments(displayAppointments);
 
-        // ✅ Today’s appointments list
-        const todayAppointments = appointmentsData.filter((a) =>
-          a.appointmentDate?.startsWith(today)
-        );
-
-        setAppointments(todayAppointments);
       } catch (err) {
         console.error("Dashboard load failed", err);
         setPatientsToday(0);
@@ -90,134 +126,156 @@ export default function DashboardPage() {
     };
 
     loadDashboard();
-  }, []);
+  }, [providerMode, user]);
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-8">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <h1 className="text-2xl font-bold text-gray-800">Dashboard</h1>
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2xl font-bold flex items-center gap-3 text-brand-dark">
+            <LayoutDashboard className="text-brand-blue" size={28} /> Dashboard Overview
+          </h1>
+          {user?.role === "doctor" && (
+            <button
+              onClick={() => setProviderMode(!providerMode)}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all w-fit ${providerMode
+                ? "bg-blue text-white shadow-lg shadow-blue/20 scale-105 border border-blue"
+                : "bg-white text-gray-400 border border-gray-100 hover:border-gray-200"
+                }`}
+            >
+              <UsersIcon size={12} />
+              {providerMode ? "Provider Mode: Active" : "View Clinic-Wide Stats"}
+            </button>
+          )}
+        </div>
 
-        {/* Quick Actions */}
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 bg-white p-2 rounded-xl shadow-sm border border-gray-100">
           <Link
             href="/patients/new"
-            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition"
+            className="flex items-center gap-2 bg-blue text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
           >
-            <PlusCircle size={18} />
-            Register Patient
+            <PlusCircle size={18} /> Register Patient
           </Link>
 
           <Link
             href="/appointments/new"
-            className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition"
+            className="flex items-center gap-2 bg-green text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
           >
-            <Calendar size={18} />
-            Book Appointment
+            <Calendar size={18} /> Book Appointment
           </Link>
 
           <Link
             href="/payments"
-            className="flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-md hover:bg-purple-700 transition"
+            className="flex items-center gap-2 bg-yellow text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
           >
-            <CreditCard size={18} />
-            Record Payment
+            <CreditCard size={18} /> Record Payment
           </Link>
 
           <Link
             href="/services"
-            className="flex items-center gap-2 bg-orange-600 text-white px-4 py-2 rounded-md hover:bg-orange-700 transition"
+            className="flex items-center gap-2 bg-dark text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
           >
-            <Stethoscope size={18} />
-            Add Service
+            <Stethoscope size={18} /> Add Service
           </Link>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <StatCard
           title="Patients Today"
           value={patientsToday}
-          icon={<Users size={22} />}
+          icon={<UsersIcon size={24} />}
+          color="blue"
         />
         <StatCard
           title="Appointments Today"
           value={appointmentsToday}
-          icon={<Calendar size={22} />}
+          icon={<Calendar size={24} />}
+          color="green"
         />
         <StatCard
-          title="Doctors"
+          title="Doctors On Duty"
           value={doctorsCount}
-          icon={<UserCog size={22} />}
+          icon={<UserCog size={24} />}
+          color="yellow"
         />
       </div>
 
       {/* Appointments Table */}
-      <div className="bg-white rounded-lg border shadow-sm">
-        <div className="flex items-center justify-between p-5 border-b">
-          <h2 className="text-lg font-semibold">Today’s Appointments</h2>
+      <div className="bg-white rounded-lg shadow-sm border border-gray-100 overflow-hidden">
+        <div className="flex items-center justify-between p-6 border-b border-gray-50">
+          <div className="flex items-center gap-3">
+            <h2 className="text-lg font-bold text-brand-dark">
+              {providerMode ? "My Appointments Today" : "Today’s Appointments"}
+            </h2>
+            {providerMode && (
+              <span className="bg-blue/5 text-blue text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded">Personalized</span>
+            )}
+          </div>
           <Link
             href="/appointments"
-            className="text-sm text-blue-600 hover:underline"
+            className="text-xs font-bold text-brand-blue uppercase tracking-widest hover:opacity-80 transition-opacity"
           >
-            View all
+            View all appointments
           </Link>
         </div>
 
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="text-left px-4 py-3">Patient</th>
-              <th className="text-left px-4 py-3">Service</th>
-              <th className="text-left px-4 py-3">Time</th>
-              <th className="text-left px-4 py-3">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-black/85 text-white">
               <tr>
-                <td colSpan={4} className="text-center py-6 text-gray-500">
-                  Loading...
-                </td>
+                <th className="p-4 font-bold tracking-wide">Patient</th>
+                <th className="p-4 font-bold tracking-wide">Service</th>
+                <th className="p-4 font-bold tracking-wide">Time</th>
+                <th className="p-4 font-bold tracking-wide">Status</th>
               </tr>
-            ) : appointments.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="text-center py-6 text-gray-500">
-                  No appointments today
-                </td>
-              </tr>
-            ) : (
-              appointments.map((appt) => (
-                <tr key={appt.id} className="border-t">
-                  <td className="px-4 py-3">
-                    {appt.patient.firstName} {appt.patient.lastName}
-                  </td>
-                  <td className="px-4 py-3">{appt.service.name}</td>
-                  <td className="px-4 py-3">
-                    {new Date(appt.appointmentDate).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`px-2 py-1 rounded-full text-xs font-medium ${
-                        appt.status === "Completed"
-                          ? "bg-green-100 text-green-700"
-                          : appt.status === "Cancelled"
-                          ? "bg-red-100 text-red-700"
-                          : "bg-yellow-100 text-yellow-700"
-                      }`}
-                    >
-                      {appt.status}
-                    </span>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="text-center py-6 text-gray-500">
+                    Loading...
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : appointments.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="text-center py-6 text-gray-500">
+                    No appointments today
+                  </td>
+                </tr>
+              ) : (
+                appointments.map((appt: Appointment) => (
+                  <tr key={appt.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
+                    <td className="p-4 font-semibold text-gray-900">
+                      {appt.patient.firstName} {appt.patient.lastName}
+                    </td>
+                    <td className="p-4 text-gray-600">{appt.service.name}</td>
+                    <td className="p-4 text-gray-500 font-medium">
+                      {new Date(appt.appointmentDate).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </td>
+                    <td className="p-4">
+                      <span
+                        className={`px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${appt.status === "Completed"
+                          ? "bg-green-50 text-brand-green"
+                          : appt.status === "Cancelled"
+                            ? "bg-red-50 text-brand-red"
+                            : "bg-yellow-500 text-brand-yellow"
+                          }`}
+                      >
+                        {appt.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
@@ -227,18 +285,26 @@ function StatCard({
   title,
   value,
   icon,
+  color,
 }: {
   title: string;
   value: number;
   icon: React.ReactNode;
+  color: "blue" | "green" | "yellow";
 }) {
+  const colorMap = {
+    blue: "bg-blue/10 text-brand-blue",
+    green: "bg-green/10 text-brand-green",
+    yellow: "bg-yellow/10 text-brand-yellow",
+  };
+
   return (
-    <div className="bg-white rounded-lg border p-5 shadow-sm flex items-center justify-between">
+    <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
       <div>
-        <p className="text-sm text-gray-500">{title}</p>
-        <p className="text-3xl font-bold text-gray-800 mt-1">{value}</p>
+        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{title}</p>
+        <p className="text-4xl font-extrabold text-brand-dark mt-2">{value}</p>
       </div>
-      <div className="w-12 h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center">
+      <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${colorMap[color]}`}>
         {icon}
       </div>
     </div>

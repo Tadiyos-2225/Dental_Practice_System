@@ -4,6 +4,21 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-brand-dark: #333D51;
+  --color-brand-green: #2ecc71;
+  --color-brand-blue: #DE183B;
+  /* Using the new primary red as the main brand color */
+  --color-brand-yellow: #FFEDE6;
+  /* Using peach as the accent color */
+  --color-brand-red: #DE183B;
+
+  /* Explicit shorthand mapping */
+  --color-red: #DE183B;
+  --color-green: #2ecc71;
+  --color-blue: #DE183B;
+  --color-yellow: #FFEDE6;
+  --color-dark: #333D51;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -41,6 +56,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
 }
 
 :root {
@@ -116,6 +132,7 @@
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
     @apply bg-background text-foreground;
   }

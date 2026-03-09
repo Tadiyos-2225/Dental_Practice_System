@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import api from "@/lib/api";
 import { toast } from "react-hot-toast";
 import {
@@ -12,7 +12,10 @@ import {
   Edit,
   Trash2,
   Loader2,
+  Clock,
+  CheckCircle2,
 } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
 
 interface Patient {
   id: string;
@@ -74,7 +77,13 @@ export default function AppointmentsPage() {
     notes: "",
     status: "Scheduled",
   });
+  const [checkingIn, setCheckingIn] = useState<Appointment | null>(null);
+  const [checkInStatus, setCheckInStatus] = useState<string>("Waiting");
   const [loading, setLoading] = useState(false);
+
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const appointmentStatuses = ["Scheduled", "Completed", "Cancelled", "No-Show"];
 
@@ -84,6 +93,7 @@ export default function AppointmentsPage() {
       const res = await api.get("/appointments");
       setAppointments(res.data);
       setFiltered(res.data);
+      setCurrentPage(1);
     } catch (error) {
       console.error("Error fetching appointments:", error);
       toast.error("Failed to load appointments");
@@ -144,6 +154,22 @@ export default function AppointmentsPage() {
       fetchAppointments();
     } catch (error: any) {
       toast.error(error.response?.data?.message || "Failed to update appointment");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // --- Check-In Appointment ---
+  const handleCheckIn = async () => {
+    if (!checkingIn) return;
+    setLoading(true);
+    try {
+      await api.patch(`/appointments/check-in/${checkingIn.id}`, { status: checkInStatus });
+      toast.success(`Patient checked in as ${checkInStatus}`);
+      setCheckingIn(null);
+      fetchAppointments();
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || "Check-in failed");
     } finally {
       setLoading(false);
     }
@@ -212,7 +238,16 @@ export default function AppointmentsPage() {
     }
 
     setFiltered(data);
+    setCurrentPage(1);
   }, [search, dateRange, appointments]);
+
+  // Paginated appointments
+  const paginatedAppointments = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, currentPage, pageSize]);
+
+  const totalPages = Math.ceil(filtered.length / pageSize);
 
   // --- Reset Filters ---
   const handleReset = () => {
@@ -236,73 +271,75 @@ export default function AppointmentsPage() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-3">
-        <h1 className="text-2xl font-semibold flex items-center gap-2">
-          <Calendar className="text-blue-600" /> Appointment Management
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+        <h1 className="text-2xl font-bold flex items-center gap-3 text-brand-dark">
+          <Calendar className="text-brand-blue" size={28} /> Appointment Management
         </h1>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-1 bg-green-500 text-white px-3 py-2 rounded-lg text-sm hover:bg-green-600 transition"
-          >
-            <Plus size={16} /> Create Appointment
-          </button>
-         
-        </div>
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="flex items-center gap-2 bg-green text-white px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
+        >
+          <Plus size={18} /> Create Appointment
+        </button>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-4 bg-white p-4 rounded-xl shadow-md">
-        <div className="flex items-center border rounded-lg overflow-hidden">
+      <div className="flex flex-wrap items-center gap-4 bg-white p-2 pl-4 rounded-xl shadow-sm border border-gray-100">
+        <div className="flex items-center flex-1 min-w-[200px]">
           <input
             type="text"
             placeholder="Search Patient Name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="p-2 text-sm focus:outline-none w-64"
+            className="w-full py-2 text-sm focus:outline-none placeholder:text-gray-400"
           />
-          <span className="bg-gray-100 p-2 text-gray-600">
+          <span className="text-gray-400 px-3 border-r border-gray-100">
             <Search size={18} />
           </span>
         </div>
-        <div className="flex items-center gap-2 border rounded-lg p-1">
-          <input
-            type="date"
-            value={dateRange.start}
-            onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })}
-            className="p-1 text-sm focus:outline-none"
-          />
-          <span className="text-gray-500">to</span>
-          <input
-            type="date"
-            value={dateRange.end}
-            onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })}
-            className="p-1 text-sm focus:outline-none"
-          />
-          <span className="bg-blue-500 text-white p-2 rounded-r-lg text-sm" title="Date Range Filter">
-            <Calendar size={16} />
-          </span>
-           <button
-            onClick={handleReset}
-            className="flex items-center gap-1 bg-gray-200 text-gray-700 px-3 py-2 rounded-lg text-sm hover:bg-gray-300 transition"
-          >
-            <X size={16} /> Clear Filters
-          </button>
+
+        <div className="flex items-center gap-3 px-3">
+          <div className="flex items-center gap-2 text-gray-500">
+            <input
+              type="date"
+              value={dateRange.start}
+              onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })}
+              className="text-sm focus:outline-none bg-transparent cursor-pointer"
+            />
+            <span className="text-gray-300 font-light">to</span>
+            <input
+              type="date"
+              value={dateRange.end}
+              onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })}
+              className="text-sm focus:outline-none bg-transparent cursor-pointer"
+            />
+          </div>
+          <div className="bg-blue text-white p-2 rounded-lg shadow-sm">
+            <Calendar size={18} />
+          </div>
         </div>
+
+        <button
+          onClick={handleReset}
+          className="flex items-center gap-2 bg-gray-100 text-gray-600 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-gray-200 transition-colors border border-gray-200/50"
+        >
+          <X size={16} /> Clear Filters
+        </button>
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto bg-white rounded-xl shadow-md">
-        <table className="w-full text-sm text-gray-700">
-          <thead className="bg-gray-700 text-white">
+      <div className="overflow-x-auto bg-white rounded-lg shadow-md">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-black/85 text-white">
             <tr>
-              <th className="p-3 text-left">Patient</th>
-              <th className="p-3 text-left">Card Number</th>
-              <th className="p-3 text-left">Phone Number</th>
-              <th className="p-3 text-left">Service</th>
-              <th className="p-3 text-left">Appointment Date</th>
-              <th className="p-3 text-left">Status</th>
-              <th className="p-3 text-left">Actions</th>
+              <th className="p-4 font-bold tracking-wide">Patient</th>
+              <th className="p-4 font-bold tracking-wide">Card Number</th>
+              <th className="p-4 font-bold tracking-wide">Phone Number</th>
+              <th className="p-4 font-bold tracking-wide">Service</th>
+              <th className="p-4 font-bold tracking-wide">Appointment Date</th>
+              <th className="p-4 font-bold tracking-wide">Status</th>
+              <th className="p-4 font-bold tracking-wide">Check-In</th>
+              <th className="p-4 font-bold tracking-wide">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -313,38 +350,51 @@ export default function AppointmentsPage() {
                 </td>
               </tr>
             ) : (
-              filtered.map((a) => (
-                <tr key={a.id} className="border-t hover:bg-gray-50">
-                  <td className="p-3 font-medium text-gray-800">{a.patient?.firstName} {a.patient?.lastName}</td>
-                  <td className="p-3">{a.patient?.cardNumber || "—"}</td>
-                  <td className="p-3">{a.patient?.phoneNumber || "—"}</td>
-                  <td className="p-3">{a.service?.name || "—"}</td>
-                  <td className="p-3">{new Date(a.appointmentDate).toLocaleString()}</td>
-                  <td className="p-3">
+              paginatedAppointments.map((a) => (
+                <tr key={a.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
+                  <td className="p-4 font-semibold text-gray-900">{a.patient?.firstName} {a.patient?.lastName}</td>
+                  <td className="p-4 text-gray-600 font-mono text-xs">{a.patient?.cardNumber || "—"}</td>
+                  <td className="p-4 text-gray-600">{a.patient?.phoneNumber || "—"}</td>
+                  <td className="p-4 text-gray-900 font-medium">{a.service?.name || "—"}</td>
+                  <td className="p-4 text-gray-500 text-xs">{new Date(a.appointmentDate).toLocaleString()}</td>
+                  <td className="p-4">
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                        a.status === "Scheduled" ? "bg-blue-100 text-blue-800" :
-                        a.status === "Completed" ? "bg-green-100 text-green-800" :
-                        a.status === "Cancelled" ? "bg-red-100 text-red-800" :
-                        "bg-gray-100 text-gray-800"
-                      }`}
+                      className={`px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${a.status === "Scheduled" ? "bg-blue-50 text-brand-blue" :
+                        a.status === "Completed" ? "bg-green-50 text-brand-green" :
+                          a.status === "Cancelled" ? "bg-red-50 text-brand-red" :
+                            "bg-gray-50 text-gray-500"
+                        }`}
                     >
                       {a.status}
                     </span>
                   </td>
-                  <td className="p-3 flex items-center gap-2">
-                    <button onClick={() => setSelected(a)} className="text-blue-500 hover:text-blue-700">
-                      <Eye size={18} />
-                    </button>
+                  <td className="p-4">
                     <button
-                      onClick={() => handleEditClick(a)}
-                      className="text-yellow-500 hover:text-yellow-700"
+                      onClick={() => {
+                        setCheckingIn(a);
+                        setCheckInStatus("Waiting");
+                      }}
+                      className="flex items-center gap-1.5 bg-brand-blue/10 text-brand-blue px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-brand-blue hover:text-white transition-all"
                     >
-                      <Edit size={18} />
+                      <Clock size={14} /> Check-In
                     </button>
-                    <button onClick={() => handleDelete(a.id)} className="text-red-500 hover:text-red-700">
-                      <Trash2 size={18} />
-                    </button>
+                  </td>
+                  <td className="p-4">
+                    <div className="flex items-center justify-center gap-3">
+                      <button onClick={() => setSelected(a)} className="text-brand-blue hover:text-opacity-80 transition-colors p-1" title="View details">
+                        <Eye size={18} />
+                      </button>
+                      <button
+                        onClick={() => handleEditClick(a)}
+                        className="text-brand-yellow hover:text-opacity-80 transition-colors p-1"
+                        title="Edit appointment"
+                      >
+                        <Edit size={18} />
+                      </button>
+                      <button onClick={() => handleDelete(a.id)} className="text-brand-red hover:text-opacity-80 transition-colors p-1" title="Delete appointment">
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -352,6 +402,15 @@ export default function AppointmentsPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        totalResults={filtered.length}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={setPageSize}
+      />
 
       {/* Create Modal */}
       {showCreateModal && (
@@ -363,7 +422,7 @@ export default function AppointmentsPage() {
             >
               <X size={20} />
             </button>
-            <h2 className="text-xl font-bold mb-5 text-green-600">Create New Appointment</h2>
+            <h2 className="text-xl font-bold mb-5 text-dark">Create New Appointment</h2>
 
             <form onSubmit={handleCreate} className="flex flex-col gap-4">
               <div>
@@ -371,7 +430,7 @@ export default function AppointmentsPage() {
                 <select
                   value={newAppointment.patientId}
                   onChange={(e) => setNewAppointment({ ...newAppointment, patientId: e.target.value })}
-                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-blue-500 focus:border-blue-500"
+                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   required
                 >
                   <option value="">-- Select Patient --</option>
@@ -385,7 +444,7 @@ export default function AppointmentsPage() {
                 <select
                   value={newAppointment.serviceId}
                   onChange={(e) => setNewAppointment({ ...newAppointment, serviceId: e.target.value })}
-                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-blue-500 focus:border-blue-500"
+                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   required
                 >
                   <option value="">-- Select Service --</option>
@@ -400,7 +459,7 @@ export default function AppointmentsPage() {
                   type="datetime-local"
                   value={newAppointment.appointmentDate}
                   onChange={(e) => setNewAppointment({ ...newAppointment, appointmentDate: e.target.value })}
-                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-blue-500 focus:border-blue-500"
+                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   required
                 />
               </div>
@@ -409,13 +468,13 @@ export default function AppointmentsPage() {
                 <textarea
                   value={newAppointment.notes}
                   onChange={(e) => setNewAppointment({ ...newAppointment, notes: e.target.value })}
-                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-blue-500 focus:border-blue-500"
+                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   rows={2}
                 />
               </div>
               <button
                 type="submit"
-                className="bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg text-sm font-semibold transition"
+                className="bg-red hover:bg-opacity-90 text-white py-2.5 rounded-lg text-sm font-semibold transition shadow-sm active:scale-95"
               >
                 Create Appointment
               </button>
@@ -434,7 +493,7 @@ export default function AppointmentsPage() {
             >
               <X size={20} />
             </button>
-            <h2 className="text-xl font-bold mb-4 text-blue-600">Appointment Details</h2>
+            <h2 className="text-xl font-bold mb-4 text-dark">Appointment Details</h2>
             <div className="space-y-3 text-sm">
               <p><strong>Patient:</strong> {selected.patient?.firstName} {selected.patient?.lastName}</p>
               <p><strong>Service:</strong> {selected.service?.name || "N/A"}</p>
@@ -456,7 +515,7 @@ export default function AppointmentsPage() {
             >
               <X size={20} />
             </button>
-            <h2 className="text-xl font-bold mb-5 text-yellow-600">Edit Appointment</h2>
+            <h2 className="text-xl font-bold mb-5 text-dark">Edit Appointment</h2>
 
             <form onSubmit={handleUpdate} className="flex flex-col gap-4">
               <div>
@@ -466,7 +525,7 @@ export default function AppointmentsPage() {
                   onChange={(e) =>
                     setEditAppointmentForm({ ...editAppointmentForm, patientId: e.target.value })
                   }
-                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-blue-500 focus:border-blue-500"
+                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   required
                 >
                   <option value="">-- Select Patient --</option>
@@ -484,7 +543,7 @@ export default function AppointmentsPage() {
                   onChange={(e) =>
                     setEditAppointmentForm({ ...editAppointmentForm, serviceId: e.target.value })
                   }
-                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-blue-500 focus:border-blue-500"
+                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   required
                 >
                   <option value="">-- Select Service --</option>
@@ -503,7 +562,7 @@ export default function AppointmentsPage() {
                   onChange={(e) =>
                     setEditAppointmentForm({ ...editAppointmentForm, appointmentDate: e.target.value })
                   }
-                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-blue-500 focus:border-blue-500"
+                  className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   required
                 />
               </div>
@@ -537,11 +596,59 @@ export default function AppointmentsPage() {
               </div>
               <button
                 type="submit"
-                className="bg-yellow-600 hover:bg-yellow-700 text-white py-2.5 rounded-lg text-sm font-semibold transition"
+                className="bg-red hover:bg-opacity-90 text-white py-2.5 rounded-lg text-sm font-semibold transition shadow-sm active:scale-95"
               >
                 {loading ? <Loader2 className="animate-spin h-5 w-5 mx-auto" /> : "Update Appointment"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Check-In Modal */}
+      {checkingIn && (
+        <div className="fixed inset-0 bg-black/40 flex justify-center items-center z-50 p-4">
+          <div className="bg-white p-6 rounded-xl w-full max-w-sm shadow-2xl relative">
+            <button
+              onClick={() => setCheckingIn(null)}
+              className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
+            >
+              <X size={20} />
+            </button>
+            <h2 className="text-xl font-bold mb-2 text-dark">Patient Check-In</h2>
+            <p className="text-xs text-gray-500 mb-6 font-medium">
+              Updating status for <span className="text-brand-blue font-bold">{checkingIn.patient.firstName} {checkingIn.patient.lastName}</span>
+            </p>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-2">Select Status</label>
+                <div className="grid grid-cols-1 gap-2">
+                  {["Waiting", "In-Progress", "Seen"].map((status) => (
+                    <button
+                      key={status}
+                      onClick={() => setCheckInStatus(status)}
+                      className={`flex items-center justify-between p-4 rounded-xl border-2 transition-all font-bold text-sm ${checkInStatus === status
+                        ? "border-brand-blue bg-brand-blue/5 text-brand-blue"
+                        : "border-gray-50 bg-gray-50 text-gray-400 hover:border-gray-100"
+                        }`}
+                    >
+                      {status}
+                      {checkInStatus === status && <CheckCircle2 size={18} />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                onClick={handleCheckIn}
+                disabled={loading}
+                className="w-full bg-brand-blue text-white py-4 rounded-xl font-black text-sm shadow-xl shadow-brand-blue/20 hover:bg-opacity-90 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:bg-gray-300"
+              >
+                {loading ? <Loader2 className="animate-spin h-5 w-5" /> : <CheckCircle2 size={20} />}
+                Confirm Check-In
+              </button>
+            </div>
           </div>
         </div>
       )}

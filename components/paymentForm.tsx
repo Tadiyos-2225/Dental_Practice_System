@@ -1,19 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import api, { BASE_API_URL, authFetch } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL
-    ? `${process.env.NEXT_PUBLIC_API_URL}/payments`
-    : "http://localhost:9000/payments";
-
-const DOCTORS_API_URL =
-  process.env.NEXT_PUBLIC_API_URL
-    ? `${process.env.NEXT_PUBLIC_API_URL}/user/doctor`
-    : "http://localhost:9000/user/doctor";
+const BASE_URL = `${BASE_API_URL}/payments`;
+const DOCTORS_API_URL = `${BASE_API_URL}/user/doctor`;
 
 interface Doctor {
   id: string;
@@ -82,7 +75,7 @@ export default function PatientForm({
   useEffect(() => {
     const fetchDoctors = async () => {
       try {
-        const res = await axios.get(DOCTORS_API_URL);
+        const res = await api.get(DOCTORS_API_URL);
         setDoctors(res.data || []);
       } catch (error) {
         console.error("Error fetching doctors list:", error);
@@ -122,10 +115,10 @@ export default function PatientForm({
 
     try {
       if (isEditMode) {
-        await axios.put(`${BASE_URL}/${patientId}`, payload);
+        await api.put(`${BASE_URL}/${patientId}`, payload);
         toast.success("✅ Patient updated successfully!");
       } else {
-        await axios.post(BASE_URL, payload);
+        await api.post(BASE_URL, payload);
         toast.success("🎉 Patient registered successfully!");
       }
       setTimeout(() => router.push("/patients"), 1000);
@@ -160,7 +153,7 @@ export default function PatientForm({
         <div className="border p-4 rounded-lg bg-gray-50">
           <h2 className="text-xl font-semibold mb-3 text-gray-700">Administrative & Health</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <InputField label="Card Number" name="cardNumber" value={formData.cardNumber} onChange={handleChange} required/>
+            <InputField label="Card Number" name="cardNumber" value={formData.cardNumber} onChange={handleChange} required />
             <div>
               <label className="block text-sm font-medium text-gray-700">Assigned Doctor</label>
               <select
@@ -217,7 +210,7 @@ function InputField({ label, name, value, onChange, type = "text", required = fa
   return (
     <div>
       <label htmlFor={name} className="block text-sm font-medium text-gray-700">{label} {required && <span className="text-red-500">*</span>}</label>
-      <input type={type} id={name} name={name} value={value} onChange={onChange} required={required} className="mt-1 block w-full border border-gray-300 rounded-md p-2"/>
+      <input type={type} id={name} name={name} value={value} onChange={onChange} required={required} className="mt-1 block w-full border border-gray-300 rounded-md p-2" />
     </div>
   );
 }
@@ -226,7 +219,7 @@ function TextAreaField({ label, name, value, onChange }: any) {
   return (
     <div className="mt-4">
       <label htmlFor={name} className="block text-sm font-medium text-gray-700">{label}</label>
-      <textarea id={name} name={name} rows={3} value={value} onChange={onChange} className="mt-1 block w-full border border-gray-300 rounded-md p-2"/>
+      <textarea id={name} name={name} rows={3} value={value} onChange={onChange} className="mt-1 block w-full border border-gray-300 rounded-md p-2" />
     </div>
   );
 }

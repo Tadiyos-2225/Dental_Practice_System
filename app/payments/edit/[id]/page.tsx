@@ -1,8 +1,10 @@
 "use client";
 
 import PaymentForm from "@/components/paymentForm";
-import { BASE_API_URL } from "@/lib/api";
-import { notFound } from "next/navigation";
+import { BASE_API_URL, authFetch } from "@/lib/api";
+import { notFound, useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 // ---------------------
 // 🧩 Interfaces
@@ -25,7 +27,7 @@ interface PaymentFull {
     firstName: string;
     lastName: string;
     phoneNumber: string;
-    gender: "Male" | "Female" ;
+    gender: "Male" | "Female";
     dateOfBirth?: string;
     email?: string;
     cardNumber?: string;
@@ -43,52 +45,57 @@ interface PaymentFull {
 }
 
 // ---------------------
-// 🚀 Data Fetching (Server Component functions)
-// ---------------------
-async function fetchPatientsList(): Promise<PatientSummary[]> {
-  try {
-    const res = await fetch(`${BASE_API_URL}/patients`);
-    return res.ok ? res.json() : [];
-  } catch (error) {
-    console.error("Error fetching patients:", error);
-    return [];
-  }
-}
-
-async function fetchServicesList(): Promise<ServiceSummary[]> {
-  try {
-    const res = await fetch(`${BASE_API_URL}/services`);
-    return res.ok ? res.json() : [];
-  } catch (error) {
-    console.error("Error fetching services:", error);
-    return [];
-  }
-}
-
-async function fetchPayment(id: string): Promise<PaymentFull | null> {
-  try {
-    const res = await fetch(`${BASE_API_URL}/payments/${id}`);
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`Failed to fetch payment: ${res.statusText}`);
-    return res.json();
-  } catch (error) {
-    console.error(`Error fetching payment ${id}:`, error);
-    return null;
-  }
-}
-
-// ---------------------
 // ⚡ EditPaymentPage Component
 // ---------------------
-export default async function EditPaymentPage({ params }: { params: { id: string } }) {
-  const paymentId = params.id;
+export default function EditPaymentPage() {
+  const params = useParams();
+  const paymentId = params?.id as string;
 
-  // Fetch all data in parallel
-  const [patientsList, servicesList, paymentData] = await Promise.all([
-    fetchPatientsList(),
-    fetchServicesList(),
-    fetchPayment(paymentId),
-  ]);
+  const [patientsList, setPatientsList] = useState<PatientSummary[]>([]);
+  const [servicesList, setServicesList] = useState<ServiceSummary[]>([]);
+  const [paymentData, setPaymentData] = useState<PaymentFull | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadAllData = async () => {
+      if (!paymentId) return;
+      try {
+        const [patientsRes, servicesRes, paymentRes] = await Promise.all([
+          authFetch(`${BASE_API_URL}/patients`),
+          authFetch(`${BASE_API_URL}/services`),
+          authFetch(`${BASE_API_URL}/payments/${paymentId}`)
+        ]);
+
+        if (paymentRes.status === 404) {
+          setLoading(false);
+          return;
+        }
+
+        const [patients, services, payment] = await Promise.all([
+          patientsRes.ok ? patientsRes.json() : [],
+          servicesRes.ok ? servicesRes.json() : [],
+          paymentRes.ok ? paymentRes.json() : null
+        ]);
+
+        setPatientsList(patients);
+        setServicesList(services);
+        setPaymentData(payment);
+      } catch (error) {
+        console.error("Error loading payment edit data:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadAllData();
+  }, [paymentId]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-blue" />
+      </div>
+    );
+  }
 
   if (!paymentData) return notFound();
 
@@ -112,11 +119,13 @@ export default async function EditPaymentPage({ params }: { params: { id: string
 
   return (
     <div className="p-6">
-      <PaymentForm
-        patientsList={patientsList}
-        servicesList={servicesList}
-        initialData={initialData}
-      />
+      <div className="max-w-4xl mx-auto">
+        <PaymentForm
+          patientsList={patientsList}
+          servicesList={servicesList}
+          initialData={initialData}
+        />
+      </div>
     </div>
   );
 }

@@ -1,417 +1,499 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState } from "react";
-// Assuming axios and toast are available in the environment
-import axios from "axios";
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ChevronLeft,
+  Save,
+  Loader2,
+  User,
+  Phone,
+  Mail,
+  MapPin,
+  ClipboardList,
+  Activity,
+  HeartPulse,
+  Smile,
+  FileText,
+  CheckCircle2
+} from "lucide-react";
+
+import api, { BASE_API_URL } from "@/lib/api";
 import toast from "react-hot-toast";
 
-// ---------------------
-// Types
-// ---------------------
+/* ---------------- DISEASE LIST ---------------- */
 
-interface Doctor {
-  id: string;
-  firstName: string;
-  lastName: string;
-}
+const DISEASE_LIST = [
+  "High blood pressure",
+  "Asthma",
+  "Cancer",
+  "Diabetes",
+  "Epilepsy",
+  "Gastrointestinal Disease",
+  "Mental illness",
+  "Rheumatic fever",
+  "Stroke",
+  "Tuberculosis",
+  "Heart murmur",
+  "Heart problems",
+  "Hepatitis A/B/C",
+  "HIV / AIDS",
+  "Jaundice",
+  "Thyroid disease",
+  "Kidney disease",
+  "Ulcers"
+];
 
-interface UserFromAPI {
-  id: string;
-  username: string;
-  email: string;
-  role: { id: string; name: string };
-}
+/* ---------------- PAGE ---------------- */
 
-// Type for the Doctor object received when fetching a single patient (for initialData)
-interface AssignedDoctorAPI {
-    id: string;
-    username: string;
-    email: string;
-    // Other properties may exist but are not strictly needed for form initialization
-}
+export default function PatientCreatePage() {
 
-// Type reflecting the structure of the API response for a Patient (used by initialData)
-interface PatientAPIResponse {
-    id: string;
-    firstName: string;
-    lastName: string;
-    gender: "Male" | "Female" | "Other";
-    dateOfBirth: string; // e.g., "2025-11-13" or ISO string
-    phoneNumber: string;
-    email: string;
-    cardNumber: string;
-    city: string;
-    subcity: string;
-    houseNumber: string;
-    allergies: string[] | null; // API sends this as an array of strings or null
-    assignedDoctor: AssignedDoctorAPI | null; // Nested Doctor object
-    // Other fields like medicalHistory, serviceEndDate, etc.
-}
+  const router = useRouter();
 
-// Type reflecting the structure of the state used by the form (what is SENT to the API)
-interface PatientFormData {
-  firstName: string;
-  lastName: string;
-  phoneNumber: string;
-  gender: "Male" | "Female" | "Other" | "";
-  dateOfBirth: string; // YYYY-MM-DD
-  email: string;
-  cardNumber: string;
-  assignedDoctorId: string; // Only the ID is stored in the state/sent to API
-  city: string;
-  subcity: string;
-  houseNumber: string;
-  allergies: string; // The form field is a single string
-}
+  const [loading, setLoading] = useState(false);
+  const [showIntake, setShowIntake] = useState(false);
 
-interface PatientSummary {
-  id: string;
-  firstName: string;
-  lastName: string;
-  cardNumber?: string;
-}
+  const [doctors, setDoctors] = useState<any[]>([]);
 
-interface ServiceSummary {
-  id: string;
-  name: string;
-  price?: number;
-}
+  const [formData, setFormData] = useState({
 
-interface PatientFormProps {
-  patientId?: string;
-  // Use the API response type for initialData structure
-  initialData?: Partial<PatientAPIResponse>; 
-  patientsList?: PatientSummary[];
-  servicesList?: ServiceSummary[];
-}
+    firstName: "",
+    lastName: "",
+    gender: "Male",
+    age: "",
+    phoneNumber: "",
+    email: "",
+    cardNumber: "",
 
+    city: "Addis Ababa",
+    subcity: "",
+    houseNumber: "",
 
-// ---------------------
-// Helper: Initialize state (Handles API response -> Form Data mapping)
-// ---------------------
-const initializeState = (initialData?: Partial<PatientAPIResponse>): PatientFormData => {
-    // 1. Handle allergies: Convert string array from API to a comma-separated string for the form input
-    const allergiesString = Array.isArray(initialData?.allergies) 
-        ? initialData.allergies.join(", ") 
-        : initialData?.allergies || ""; // Handles null or if API returned an unexpected non-array string
+    allergies: "",
+    medicalHistory: "",
+    dentalHistory: "",
 
-    return {
-        firstName: initialData?.firstName || "",
-        lastName: initialData?.lastName || "",
-        phoneNumber: initialData?.phoneNumber || "",
-        gender: (initialData?.gender || "") as PatientFormData["gender"],
-        // 2. Handle date: Ensure date is in YYYY-MM-DD format (stripping any time component if present)
-        dateOfBirth: initialData?.dateOfBirth?.split("T")[0] || "",
-        email: initialData?.email || "",
-        cardNumber: initialData?.cardNumber || "",
-        // 3. KEY FIX: Set assignedDoctorId from the nested 'assignedDoctor' object
-        assignedDoctorId: initialData?.assignedDoctor?.id || "",
-        city: initialData?.city || "",
-        subcity: initialData?.subcity || "",
-        houseNumber: initialData?.houseNumber || "",
-        allergies: allergiesString,
-    };
-};
+    assignedDoctorId: "",
 
+    intake: {
 
-// ---------------------
-// Component
-// ---------------------
-export default function PatientForm({
-  patientId,
-  initialData,
-  // These props are available but not directly used in the current form structure
-  patientsList = [], 
-  servicesList = [],
-}: PatientFormProps) {
-  const [formData, setFormData] = useState<PatientFormData>(() => initializeState(initialData));
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
-  const [doctorsLoading, setDoctorsLoading] = useState(true);
+      hospitalized: false,
+      hospitalizationReason: "",
+      hospitalizationYear: "",
 
-  const isEditMode = !!patientId;
+      medications: "",
 
-  // Environment variable placeholders
-  const NEXT_PUBLIC_API_URL = "http://localhost:9000"; // Fallback URL
+      tobaccoUse: false,
+      chatUse: false,
 
-  const BASE_URL = `${NEXT_PUBLIC_API_URL}/patients`;
-  const USERS_API_URL = `${NEXT_PUBLIC_API_URL}/users`; 
+      anemiaOrBleed: false,
 
-  // ---------------------
-  // Fetch doctors (Updated logic to handle JSON structure and username mapping)
-  // ---------------------
+      diseases: [] as string[],
+      diseaseNotes: "",
+
+      otherMedicalProblems: false,
+      otherMedicalDetails: "",
+
+      pregnant: false,
+
+      pastDentalDifficulty: false,
+      pastDentalDetails: "",
+
+      lastDentalVisit: "",
+      lastProcedure: "",
+
+      painSensitivity: false,
+      jawProblem: false,
+      bleedingGums: false,
+      badBreath: false,
+      headaches: false,
+      teethGrinding: false,
+
+      smileRating: 8,
+      anxietyLevel: 5
+
+    }
+
+  });
+
+  /* ---------------- FETCH DOCTORS ---------------- */
+
   useEffect(() => {
-    const fetchDoctors = async () => {
+
+    const loadDoctors = async () => {
+
       try {
-        const res = await axios.get(USERS_API_URL);
-        
-        // Ensure the response data structure is handled (assuming response has a 'users' key)
-        const users: UserFromAPI[] = res.data.users || res.data || [];
-
-        const doctorsList = users
-          // Filter the general list down to only Doctors
-          .filter(user => user.role?.name === "Doctor") 
-          .map(user => {
-            // Map username to firstName/lastName for display
-            // This is crucial for separating a full name (username) into parts
-            const parts = user.username ? user.username.trim().split(/\s+/) : [];
-            const firstName = parts.length > 0 ? parts[0] : user.email.split('@')[0];
-            const lastName = parts.length > 1 ? parts.slice(1).join(' ') : '';
-            
-            return {
-              id: user.id,
-              firstName: firstName,
-              lastName: lastName,
-            };
-          });
-          
-        setDoctors(doctorsList);
-      } catch (error: any) {
-        console.error("Error fetching doctors list:", error);
-        
-        let errorMessage = "Failed to load doctors list. Check API endpoint and response structure.";
-
-        if (error.response) {
-            errorMessage = `Failed to load doctors list. Status: ${error.response.status}. See console for details.`;
-        } else if (error.request) {
-            errorMessage = "Network error: Could not connect to the API server.";
-        }
-        
-        toast.error(errorMessage);
-      } finally {
-        setDoctorsLoading(false);
+        const res = await api.get(`${BASE_API_URL}/users/doctors`);
+        setDoctors(res.data);
+      } catch {
+        console.log("Doctor load failed");
       }
+
     };
 
-    fetchDoctors();
-  }, [USERS_API_URL]);
+    loadDoctors();
 
-  // ---------------------
-  // Handle input change
-  // ---------------------
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    // TypeScript ensures the name is a key of PatientFormData
-    setFormData({ ...formData, [e.target.name]: e.target.value } as PatientFormData);
+  }, []);
+
+  /* ---------------- INPUT HANDLERS ---------------- */
+
+  const handleInputChange = (e: any) => {
+
+    const { name, value } = e.target;
+
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+
   };
 
-  // ---------------------
-  // Handle form submission
-  // ---------------------
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleIntakeChange = (e: any) => {
+
+    const { name, value, type, checked } = e.target;
+
+    setFormData(prev => ({
+      ...prev,
+      intake: {
+        ...prev.intake,
+        [name]: type === "checkbox" ? checked : value
+      }
+    }));
+
+  };
+
+  /* ---------------- DISEASE TOGGLE ---------------- */
+
+  const toggleDisease = (disease: string) => {
+
+    const exists = formData.intake.diseases.includes(disease);
+
+    const updated = exists
+      ? formData.intake.diseases.filter(d => d !== disease)
+      : [...formData.intake.diseases, disease];
+
+    setFormData({
+      ...formData,
+      intake: { ...formData.intake, diseases: updated }
+    });
+
+  };
+
+  /* ---------------- BUILD MEDICAL HISTORY ---------------- */
+
+  const buildMedicalHistory = () => {
+
+    let history = formData.medicalHistory || "";
+
+    if (formData.intake.hospitalized)
+      history += `\nHospitalized: ${formData.intake.hospitalizationReason} (${formData.intake.hospitalizationYear})`;
+
+    if (formData.intake.medications)
+      history += `\nMedications: ${formData.intake.medications}`;
+
+    if (formData.intake.tobaccoUse)
+      history += "\nSmokes tobacco";
+
+    if (formData.intake.chatUse)
+      history += "\nChews chat";
+
+    if (formData.intake.diseases.length)
+      history += `\nDiseases: ${formData.intake.diseases.join(", ")}`;
+
+    if (formData.intake.otherMedicalProblems)
+      history += `\nOther problems: ${formData.intake.otherMedicalDetails}`;
+
+    return history;
+
+  };
+
+  /* ---------------- BUILD DENTAL HISTORY ---------------- */
+
+  const buildDentalHistory = () => {
+
+    let history = formData.dentalHistory || "";
+
+    if (formData.intake.pastDentalDifficulty)
+      history += `\nPast difficulty: ${formData.intake.pastDentalDetails}`;
+
+    if (formData.intake.lastDentalVisit)
+      history += `\nLast dental visit: ${formData.intake.lastDentalVisit}`;
+
+    if (formData.intake.lastProcedure)
+      history += `\nProcedure: ${formData.intake.lastProcedure}`;
+
+    if (formData.intake.teethGrinding)
+      history += "\nTeeth grinding";
+
+    if (formData.intake.jawProblem)
+      history += "\nJaw joint problems";
+
+    if (formData.intake.bleedingGums)
+      history += "\nBleeding gums";
+
+    if (formData.intake.badBreath)
+      history += "\nBad breath";
+
+    return history;
+
+  };
+
+  /* ---------------- SUBMIT ---------------- */
+
+  const handleSubmit = async (e: any) => {
+
     e.preventDefault();
-    setIsSubmitting(true);
+    setLoading(true);
 
     try {
-      // 1. Prepare data for API: Convert allergies string back to an array
-      const dataForApi = {
+
+      const payload = {
+
         ...formData,
-        allergies: formData.allergies 
-            ? formData.allergies.split(",").map(a => a.trim()).filter(a => a.length > 0)
-            : null
+        medicalHistory: buildMedicalHistory(),
+        dentalHistory: buildDentalHistory()
+
       };
 
-      if (isEditMode) {
-        await axios.put(`${BASE_URL}/${patientId}`, dataForApi);
-        toast.success("✅ Patient updated successfully!");
-      } else {
-        await axios.post(BASE_URL, dataForApi);
-        toast.success("🎉 Patient registered successfully!");
-      }
+      await api.post(`${BASE_API_URL}/patients`, payload);
 
-      // FIX: Use window.location.assign for navigation
-      setTimeout(() => {
-        // You might want to navigate to a patient details page or the list
-        window.location.assign("/patients"); 
-      }, 800);
-    } catch (error: any) {
-      console.error("Error submitting form:", error);
-      const message =
-        error.response?.data?.message ||
-        (isEditMode ? "Failed to update patient." : "Failed to register patient.");
-      toast.error(`❌ ${message}`);
+      toast.success("Patient created successfully");
+
+      router.push("/patients");
+
+    } catch (err: any) {
+
+      toast.error(err?.response?.data?.message || "Error");
+
     } finally {
-      setIsSubmitting(false);
+
+      setLoading(false);
+
     }
+
   };
 
-  // ---------------------
-  // Render
-  // ---------------------
-  const title = isEditMode ? "Edit Patient Record" : "Register New Patient";
+  /* ---------------- UI ---------------- */
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4 sm:p-6">
-      <div className="max-w-4xl w-full bg-white shadow-2xl rounded-xl p-6 sm:p-8">
-        <h1 className="text-3xl font-extrabold mb-8 text-blue-700 border-b-4 border-blue-100 pb-3">{title}</h1>
-        <form onSubmit={handleSubmit} className="space-y-8">
-          
-          {/* Personal Details */}
-          <FormSection title="Personal Details" iconPath="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14c-4.418 0-8 2.022-8 5v2h16v-2c0-2.978-3.582-5-8-5z">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <InputField label="First Name" name="firstName" value={formData.firstName} onChange={handleChange} required />
-              <InputField label="Last Name" name="lastName" value={formData.lastName} onChange={handleChange} required />
-              <InputField label="Phone Number" name="phoneNumber" value={formData.phoneNumber} onChange={handleChange} required />
-              <SelectField 
-                label="Gender" 
-                name="gender" 
-                value={formData.gender} 
-                onChange={handleChange} 
-                options={["Male", "Female", "Other"]} 
-                required 
-              />
-              <InputField label="Date of Birth" name="dateOfBirth" type="date" value={formData.dateOfBirth} onChange={handleChange} />
-              <InputField label="Email" name="email" type="email" value={formData.email} onChange={handleChange} placeholder="patient@example.com" />
-            </div>
-          </FormSection>
 
-          {/* Administrative & Assignment */}
-          <FormSection title="Administrative & Assignment" iconPath="M10 6H5a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-5m-7-5a2 2 0 002 2h3a2 2 0 002-2V7a2 2 0 00-2-2h-3a2 2 0 00-2 2v10a2 2 0 002 2h3a2 2 0 002-2V7a2 2 0 00-2-2h-3z">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <InputField label="Card Number" name="cardNumber" value={formData.cardNumber} onChange={handleChange} required />
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Assigned Doctor <span className="text-red-500">*</span></label>
-                <select
-                  name="assignedDoctorId"
-                  value={formData.assignedDoctorId}
-                  onChange={handleChange}
-                  required
-                  className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-2.5 focus:border-blue-500 focus:ring-blue-500 transition disabled:bg-gray-100"
-                  disabled={doctorsLoading}
-                >
-                  {doctorsLoading ? (
-                    <option value="">Loading doctors...</option>
-                  ) : (
-                    <>
-                      <option value="">Select Doctor</option>
-                      {doctors.map((doctor) => (
-                        <option key={doctor.id} value={doctor.id}>
-                          Dr. {doctor.firstName} {doctor.lastName}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
-              </div>
-            </div>
-            
-            <TextAreaField 
-              label="Allergies (comma separated)" 
-              name="allergies" 
-              value={formData.allergies} 
-              onChange={handleChange} 
-              placeholder="e.g., Penicillin, Peanuts, Bee Stings" 
-            />
-          </FormSection>
+    <div className="min-h-screen w-full bg-slate-50">
 
-          {/* Address */}
-          <FormSection title="Address" iconPath="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <InputField label="City" name="city" value={formData.city} onChange={handleChange} />
-              <InputField label="Subcity" name="subcity" value={formData.subcity} onChange={handleChange} />
-              <InputField label="House Number" name="houseNumber" value={formData.houseNumber} onChange={handleChange} />
+      <form onSubmit={handleSubmit}>
+
+        {/* HEADER */}
+
+        <header className="w-full bg-white border-b px-10 py-6 flex justify-between items-center">
+
+          <div className="flex items-center gap-4">
+
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="p-3 border rounded-xl"
+            >
+              <ChevronLeft />
+            </button>
+
+            <div>
+
+              <h1 className="text-lg font-black">
+                SEBEN DENTAL
+              </h1>
+
+              <p className="text-xs text-red-600">
+                Dedicated to Excellence • 0911248702
+              </p>
+
             </div>
-          </FormSection>
+
+          </div>
 
           <button
             type="submit"
-            disabled={isSubmitting || doctorsLoading}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg text-xl font-semibold hover:bg-blue-700 transition duration-300 shadow-lg disabled:bg-gray-400 disabled:cursor-not-allowed transform hover:scale-[1.005] active:scale-[0.99]"
+            disabled={loading}
+            className="flex items-center gap-2 bg-red-600 text-white px-8 py-3 rounded-xl font-bold"
           >
-            {isSubmitting ? (
-                <div className="flex items-center justify-center">
-                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Processing...
-                </div>
-            ) : isEditMode ? "Save Changes" : "Register Patient"}
+            {loading ? <Loader2 className="animate-spin" /> : <Save />}
+            Save Patient
           </button>
-        </form>
+
+        </header>
+
+        {/* BODY */}
+
+        <main className="w-full px-10 py-10 grid grid-cols-12 gap-10">
+
+          {/* LEFT SIDE */}
+
+          <div className="col-span-8 space-y-8">
+
+            {/* PATIENT INFO */}
+
+            <Card title="Patient Information" icon={<User />}>
+
+              <div className="grid grid-cols-3 gap-6">
+
+                <Input label="First Name" name="firstName" value={formData.firstName} onChange={handleInputChange} />
+
+                <Input label="Last Name" name="lastName" value={formData.lastName} onChange={handleInputChange} />
+
+                <Input label="Age" name="age" value={formData.age} onChange={handleInputChange} />
+
+                <Input label="Phone" name="phoneNumber" value={formData.phoneNumber} onChange={handleInputChange} />
+
+                <Input label="Email" name="email" value={formData.email} onChange={handleInputChange} />
+
+                <select
+                  name="gender"
+                  value={formData.gender}
+                  onChange={handleInputChange}
+                  className="border p-3 rounded-xl"
+                >
+                  <option>Male</option>
+                  <option>Female</option>
+                </select>
+
+              </div>
+
+            </Card>
+
+            {/* HISTORY */}
+
+            <Card title="Medical Information" icon={<HeartPulse />}>
+
+              <div className="grid grid-cols-3 gap-6">
+
+                <TextArea label="Allergies" name="allergies" value={formData.allergies} onChange={handleInputChange} />
+
+                <TextArea label="Medical History" name="medicalHistory" value={formData.medicalHistory} onChange={handleInputChange} />
+
+                <TextArea label="Dental History" name="dentalHistory" value={formData.dentalHistory} onChange={handleInputChange} />
+
+              </div>
+
+            </Card>
+
+            {/* INTAKE BUTTON */}
+
+            <div className="flex justify-center">
+
+              <button
+                type="button"
+                onClick={() => setShowIntake(true)}
+                className="bg-black text-white px-12 py-4 rounded-2xl font-bold flex items-center gap-3"
+              >
+                <ClipboardList />
+                Open Intake Questionnaire
+              </button>
+
+            </div>
+
+          </div>
+
+          {/* RIGHT SIDE */}
+
+          <div className="col-span-4 space-y-8">
+
+            <Card title="Location" icon={<MapPin />}>
+
+              <Input label="City" name="city" value={formData.city} onChange={handleInputChange} />
+              <Input label="Subcity" name="subcity" value={formData.subcity} onChange={handleInputChange} />
+              <Input label="House Number" name="houseNumber" value={formData.houseNumber} onChange={handleInputChange} />
+
+            </Card>
+
+            <Card title="Doctor Assignment" icon={<User />}>
+
+              <select
+                name="assignedDoctorId"
+                value={formData.assignedDoctorId}
+                onChange={handleInputChange}
+                className="border p-3 rounded-xl w-full"
+              >
+
+                <option value="">Select Doctor</option>
+
+                {doctors.map(d => (
+                  <option key={d.id} value={d.id}>
+                    {d.username}
+                  </option>
+                ))}
+
+              </select>
+
+            </Card>
+
+          </div>
+
+        </main>
+
+      </form>
+
+    </div>
+
+  );
+
+}
+
+/* ---------------- COMPONENTS ---------------- */
+
+function Card({ title, icon, children }: any) {
+
+  return (
+    <div className="bg-white rounded-3xl border p-8 space-y-6">
+
+      <div className="flex items-center gap-3 font-black">
+        {icon}
+        {title}
       </div>
+
+      {children}
+
     </div>
   );
+
 }
 
-// -------------------------
-// Reusable Components
-// -------------------------
+function Input({ label, name, value, onChange }: any) {
 
-// Type for generic input props
-interface InputProps {
-    label: string;
-    name: keyof PatientFormData;
-    value: string;
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
-    type?: string;
-    required?: boolean;
-    placeholder?: string;
-}
-
-// Custom Section Wrapper
-function FormSection({ title, iconPath, children }: { title: string, iconPath: string, children: React.ReactNode }) {
-    return (
-        <div className="border border-blue-200 p-6 rounded-xl bg-blue-50/50 shadow-inner">
-            <h2 className="text-xl font-bold mb-6 text-blue-800 flex items-center">
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={iconPath}></path>
-                </svg>
-                {title}
-            </h2>
-            {children}
-        </div>
-    );
-}
-
-function InputField({ label, name, value, onChange, type = "text", required = false, placeholder = "" }: InputProps) {
   return (
-    <div>
-      <label className="block text-sm font-semibold text-gray-700 mb-1">{label} {required && <span className="text-red-500">*</span>}</label>
-      <input 
-        type={type} 
-        name={name} 
-        value={value} 
-        onChange={onChange} 
-        required={required} 
-        placeholder={placeholder}
-        className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-2.5 focus:border-blue-500 focus:ring-blue-500 transition duration-150 text-gray-800" 
+
+    <div className="flex flex-col gap-1">
+
+      <label className="text-xs font-bold">{label}</label>
+
+      <input
+        name={name}
+        value={value}
+        onChange={onChange}
+        className="border p-3 rounded-xl"
       />
+
     </div>
+
   );
+
 }
 
-function TextAreaField({ label, name, value, onChange, placeholder = "" }: InputProps) {
+function TextArea({ label, name, value, onChange }: any) {
+
   return (
-    <div className="mt-5">
-      <label className="block text-sm font-semibold text-gray-700 mb-1">{label}</label>
-      <textarea 
-        name={name} 
-        value={value} 
-        onChange={onChange} 
-        rows={3} 
-        placeholder={placeholder}
-        className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-2.5 focus:border-blue-500 focus:ring-blue-500 transition duration-150 text-gray-800" 
+
+    <div className="flex flex-col gap-1">
+
+      <label className="text-xs font-bold">{label}</label>
+
+      <textarea
+        name={name}
+        value={value}
+        onChange={onChange}
+        rows={4}
+        className="border p-3 rounded-xl"
       />
-    </div>
-  );
-}
 
-function SelectField({ label, name, value, onChange, options, required = false }: Omit<InputProps, 'type' | 'placeholder'> & { options: string[] }) {
-  return (
-    <div>
-      <label className="block text-sm font-semibold text-gray-700 mb-1">{label} {required && <span className="text-red-500">*</span>}</label>
-      <select 
-        name={name} 
-        value={value} 
-        onChange={onChange} 
-        required={required}
-        className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-2.5 focus:border-blue-500 focus:ring-blue-500 transition duration-150 text-gray-800 bg-white appearance-none pr-8"
-      >
-        <option value="">Select {label}</option>
-        {options.map((opt: string) => (
-          <option key={opt} value={opt}>{opt}</option>
-        ))}
-      </select>
     </div>
+
   );
+
 }

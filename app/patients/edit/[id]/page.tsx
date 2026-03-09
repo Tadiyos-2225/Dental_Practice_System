@@ -1,6 +1,10 @@
+"use client";
+
 import PatientForm from "@/components/patientForm";
-import { BASE_API_URL } from "@/lib/api";
-import { notFound } from "next/navigation";
+import { BASE_API_URL, authFetch } from "@/lib/api";
+import { notFound, useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 // ---------------------
 // 🧩 Interface
@@ -9,7 +13,7 @@ interface Patient {
   id: string;
   firstName: string;
   lastName: string;
-  dateOfBirth: string;
+  age: number | null;
   gender: "Male" | "Female" | "Other";
   phoneNumber: string;
   email: string;
@@ -17,45 +21,42 @@ interface Patient {
 }
 
 // ---------------------
-// ⚙️ Fetch Utility
-// ---------------------
-async function fetchPatient(id: string): Promise<Patient | null> {
-  try {
-    const res = await fetch(`${BASE_API_URL}/patients/${id}`, {
-      method: "GET",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      console.error(`❌ Fetch failed (${res.status}): ${res.statusText}`);
-      throw new Error("Failed to fetch patient data.");
-    }
-
-    const data = (await res.json()) as Patient;
-    return data;
-  } catch (error) {
-    console.error(`⚠️ Error fetching patient ID ${id}:`, error);
-    return null;
-  }
-}
-
-// ---------------------
 // 🌐 Page Component
 // ---------------------
-export default async function EditPatientPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  // 🧩 Await the params promise before using
-  const { id } = await params;
+export default function EditPatientPage() {
+  const params = useParams();
+  const id = params?.id as string;
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  // ✅ Fetch patient
-  const patient = await fetchPatient(id);
+  useEffect(() => {
+    const fetchData = async () => {
+      if (!id) return;
+      try {
+        const res = await authFetch(`${BASE_API_URL}/patients/${id}`);
+        if (res.status === 404) {
+          setLoading(false);
+          return;
+        }
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        setPatient(data);
+      } catch (error) {
+        console.error("Error fetching patient:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-blue" />
+      </div>
+    );
+  }
 
   if (!patient) return notFound();
 

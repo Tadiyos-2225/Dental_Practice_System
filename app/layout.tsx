@@ -58,12 +58,12 @@ export default function RootLayout({ children }: RootLayoutProps) {
   //  Role Permissions
   // --------------------------
   const allowedRoutes: Record<string, string[]> = {
-    Admin: ["", "patients", "appointments", "reports", "users", "services", "payments", "settings"],
-    Super_admin: ["", "patients", "appointments", "reports", "users", "services", "payments", "settings"],
-    Doctor: ["", "patients", "appointments", "reports"],
-    Reception: ["", "patients", "appointments"],
-    "Lab Technician": ["", "reports", "patients"],
-    Pharmacist: ["", "patients", "billing"],
+    Admin: ["", "patients", "appointments", "reports", "waiting-room", "users", "services", "payments", "lab", "settings", "case-review"],
+    Super_admin: ["", "patients", "appointments", "reports", "waiting-room", "users", "services", "payments", "lab", "settings", "case-review"],
+    Doctor: ["", "patients", "appointments", "reports", "waiting-room", "case-review"],
+    Reception: ["", "patients", "appointments", "waiting-room"],
+    LabTechnician: ["", "reports", "patients", "waiting-room", "case-review"],
+    Pharmacist: ["", "patients", "billing", "waiting-room"],
   };
 
   const currentModule = pathname.split("/")[1] || "";
@@ -73,24 +73,24 @@ export default function RootLayout({ children }: RootLayoutProps) {
   // Fix: Logic to prevent sidebar from disappearing on base dashboard or authorized routes
   const isAllowed =
     isAuthPage ||
-    pathname === "/" || 
+    pathname === "/" ||
     (roleName && allowedRoutes[roleName]?.includes(currentModule)) ||
     currentModule === "unauthorized";
 
   return (
     <html lang="en">
-      <body className="bg-white h-screen w-screen overflow-hidden text-gray-900">
+      <body className="bg-white h-screen w-screen overflow-hidden text-gray-900 print:overflow-visible print:h-auto">
         {isAuthPage ? (
-          <div className="flex items-center justify-center h-full w-full">{children}</div>
+          <div className="flex items-center justify-center h-full w-full print:h-auto">{children}</div>
         ) : loading ? (
           <div className="flex items-center justify-center h-full w-full bg-white">
             <div className="flex flex-col items-center gap-2">
-              <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+              <div className="w-8 h-8 border-4 border-brand-blue border-t-transparent rounded-full animate-spin" />
               <p className="text-sm font-medium text-gray-500">Loading Dashboard...</p>
             </div>
           </div>
         ) : isAllowed ? (
-          <div className="flex h-full w-full overflow-hidden">
+          <div className="flex h-full w-full overflow-hidden print:overflow-visible print:h-auto print:block">
             <SidebarClient
               sidebarOpen={sidebarOpen}
               setSidebarOpen={setSidebarOpen}
@@ -98,13 +98,13 @@ export default function RootLayout({ children }: RootLayoutProps) {
               isMobile={isMobile}
               userRole={roleName}
             />
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-white">
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-white print:overflow-visible print:block">
               <NavbarClient
                 sidebarOpen={sidebarOpen}
                 toggleSidebar={() => setSidebarOpen(!sidebarOpen)}
                 toggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
               />
-              <main className="flex-1 overflow-auto bg-gray-50 p-4 md:p-6">
+              <main className="flex-1 overflow-auto bg-gray-50 p-4 md:p-6 print:p-0 print:overflow-visible">
                 {children}
               </main>
             </div>

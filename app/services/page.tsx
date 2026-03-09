@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Search, Plus, Edit, Trash2, Eye } from "lucide-react";
+import { Search, Plus, Edit, Trash2, Eye, Briefcase, X, Loader2 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { Pagination } from "@/components/ui/pagination";
 
 interface Service {
   id: number;
@@ -24,6 +25,10 @@ export default function ServicesPage() {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
   const [form, setForm] = useState<Partial<Service>>({
     name: "",
     description: "",
@@ -37,6 +42,7 @@ export default function ServicesPage() {
       const res = await api.get("/services");
       setServices(res.data);
       setFiltered(res.data);
+      setCurrentPage(1);
     } catch (error) {
       toast.error("Failed to load services");
       console.error("Fetch error:", error);
@@ -58,7 +64,16 @@ export default function ServicesPage() {
       );
     }
     setFiltered(result);
+    setCurrentPage(1);
   }, [search, services]);
+
+  // Paginated services
+  const paginatedServices = React.useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, currentPage, pageSize]);
+
+  const totalPages = Math.ceil(filtered.length / pageSize);
 
   // 💾 Save or update service
   async function handleSave() {
@@ -98,91 +113,121 @@ export default function ServicesPage() {
 
   // ❌ Delete
   async function handleDelete(id: number) {
-    if (confirm("Are you sure you want to delete this service?")) {
-      try {
-        await api.delete(`/services/${id}`);
-        toast.success("Service deleted successfully!");
-        fetchServices();
-      } catch (error) {
-        console.error("Error deleting service:", error);
-        toast.error("Failed to delete service");
-      }
-    }
+    toast((t) => (
+      <div className="flex flex-col gap-2 p-2">
+        <p className="text-sm font-bold text-brand-dark">🗑️ Delete this service?</p>
+        <p className="text-xs text-gray-500">This will permanently remove the service.</p>
+        <div className="flex justify-end gap-2 mt-2">
+          <button onClick={() => toast.dismiss(t.id)} className="px-3 py-1.5 text-xs font-bold text-gray-500 hover:bg-gray-100 rounded-lg transition-colors">Cancel</button>
+          <button
+            onClick={async () => {
+              toast.dismiss(t.id);
+              try {
+                await api.delete(`/services/${id}`);
+                toast.success("Service deleted successfully!");
+                fetchServices();
+              } catch (error) {
+                console.error("Error deleting service:", error);
+                toast.error("Failed to delete service");
+              }
+            }}
+            className="px-3 py-1.5 text-xs font-bold bg-brand-red text-white rounded-lg hover:bg-opacity-90 transition-all shadow-lg shadow-brand-red/10"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    ), { duration: 5000 });
   }
 
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6">Service Management</h1>
+    <div className="p-6 space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+        <h1 className="text-2xl font-bold flex items-center gap-3 text-brand-dark">
+          <Briefcase className="text-brand-blue" size={28} /> Service Management
+        </h1>
+      </div>
 
-      {/* 🔍 Search & Add */}
-      <div className="flex flex-wrap gap-3 items-center mb-5">
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-          <Input
+      {/* 🔍 Search & Add Overlay bar style */}
+      <div className="bg-white p-2 pl-4 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap items-center gap-4">
+        <div className="flex items-center flex-1 min-w-[300px]">
+          <input
+            type="text"
             placeholder="Search services..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
+            className="w-full py-2 text-sm focus:outline-none bg-transparent placeholder:text-gray-400"
           />
+          <span className="text-gray-400 px-3 border-r border-gray-100">
+            <Search size={18} />
+          </span>
         </div>
 
-        <Button onClick={() => setShowForm(true)}>
-          <Plus className="h-4 w-4 mr-2" /> Add Service
-        </Button>
+        <button
+          onClick={() => setShowForm(true)}
+          className="flex items-center gap-2 bg-green text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
+        >
+          <Plus size={18} /> Add Service
+        </button>
       </div>
 
       {/* 📋 Table */}
-      <div className="overflow-x-auto">
-        <table className="min-w-full bg-white border rounded-lg">
-          <thead className="bg-gray-700 text-white">
+      <div className="overflow-x-auto bg-white rounded-xl shadow-sm border border-gray-100">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-black/85 text-white">
             <tr>
-              <th className="py-2 px-4 text-left">Name</th>
-              <th className="py-2 px-4 text-left">Description</th>
-              <th className="py-2 px-4 text-left">Price</th>
-              <th className="py-2 px-4 text-left">Actions</th>
+              <th className="p-4 font-bold tracking-wide">Name</th>
+              <th className="p-4 font-bold tracking-wide">Description</th>
+              <th className="p-4 font-bold tracking-wide">Price</th>
+              <th className="p-4 font-bold tracking-wide text-center">Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={4} className="text-center py-4 text-gray-500">
-                  Loading services...
+                <td colSpan={4} className="text-center py-12 text-brand-blue">
+                  <div className="flex flex-col items-center gap-2">
+                    <Loader2 className="animate-spin" size={32} />
+                    <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Loading services...</span>
+                  </div>
                 </td>
               </tr>
-            ) : filtered.length === 0 ? (
+            ) : paginatedServices.length === 0 ? (
               <tr>
-                <td colSpan={4} className="text-center py-4 text-gray-500">
+                <td colSpan={4} className="text-center py-12 text-gray-400 uppercase tracking-widest text-xs font-bold">
                   No services found.
                 </td>
               </tr>
             ) : (
-              filtered.map((s) => (
-                <tr key={s.id} className="border-b hover:bg-gray-50">
-                  <td className="py-2 px-4">{s.name}</td>
-                  <td className="py-2 px-4">{s.description}</td>
-                  <td className="py-2 px-4">${s.price}</td>
-                  <td className="py-2 px-4 flex gap-3">
-                    <button
-                      onClick={() => handleView(s)}
-                      className="text-blue-600 hover:text-blue-800"
-                      title="View"
-                    >
-                      <Eye className="w-5 h-5" />
-                    </button>
-                    <button
-                      onClick={() => handleEdit(s)}
-                      className="text-green-600 hover:text-green-800"
-                      title="Edit"
-                    >
-                      <Edit className="w-5 h-5" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(s.id)}
-                      className="text-red-600 hover:text-red-800"
-                      title="Delete"
-                    >
-                      <Trash2 className="w-5 h-5" />
-                    </button>
+              paginatedServices.map((s: Service) => (
+                <tr key={s.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
+                  <td className="p-4 font-semibold text-gray-900">{s.name}</td>
+                  <td className="p-4 text-gray-600 max-w-xs truncate">{s.description}</td>
+                  <td className="p-4 font-bold text-brand-dark">{s.price} Birr</td>
+                  <td className="p-4">
+                    <div className="flex justify-center gap-3">
+                      <button
+                        onClick={() => handleView(s)}
+                        className="text-brand-blue hover:text-opacity-80 transition-colors p-1"
+                        title="View"
+                      >
+                        <Eye size={18} />
+                      </button>
+                      <button
+                        onClick={() => handleEdit(s)}
+                        className="text-brand-yellow hover:text-opacity-80 transition-colors p-1"
+                        title="Edit"
+                      >
+                        <Edit size={18} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(s.id)}
+                        className="text-brand-red hover:text-opacity-80 transition-colors p-1"
+                        title="Delete"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -190,6 +235,15 @@ export default function ServicesPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        totalResults={filtered.length}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={setPageSize}
+      />
 
       {/* 👁️ View Details Modal */}
       {selectedService && (

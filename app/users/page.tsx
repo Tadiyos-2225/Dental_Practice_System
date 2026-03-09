@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Plus, Edit, Trash2, Loader2, X } from "lucide-react";
+import { Search, Plus, Edit, Trash2, Loader2, X, Users as UsersIcon } from "lucide-react";
 import { toast, Toaster } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
+import api, { BASE_API_URL, authFetch } from "@/lib/api";
 
 interface Role {
   id: string;
@@ -30,8 +32,8 @@ export default function UserManagementPage() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [showUserModal, setShowUserModal] = useState(false);
   const [page, setPage] = useState(1);
-
-  const pageSize = 5;
+  const [pageSize, setPageSize] = useState(10);
+  const [currentUser, setCurrentUser] = useState<any>(null);
 
   const [formData, setFormData] = useState({
     username: "",
@@ -47,9 +49,7 @@ export default function UserManagementPage() {
   useEffect(() => {
     const fetchRoles = async () => {
       try {
-        const res = await fetch("http://localhost:9000/roles", {
-          headers: { Authorization: token ? `Bearer ${token}` : "" },
-        });
+        const res = await authFetch(`${BASE_API_URL}/roles`);
         const data: Role[] = await res.json();
         setRoles(data);
       } catch (err) {
@@ -58,17 +58,22 @@ export default function UserManagementPage() {
       }
     };
     fetchRoles();
+
+    // Load current user
+    const storedUser = localStorage.getItem("user");
+    if (storedUser) {
+      try { setCurrentUser(JSON.parse(storedUser)); }
+      catch (err) { console.error("Failed to parse user", err); }
+    }
   }, [token]);
 
   // Fetch Users
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      let url = "http://localhost:9000/users";
+      let url = `${BASE_API_URL}/users`;
       if (search) url += `/search?query=${encodeURIComponent(search)}`;
-      const res = await fetch(url, {
-        headers: { Authorization: token ? `Bearer ${token}` : "" },
-      });
+      const res = await authFetch(url);
       if (!res.ok) throw new Error("Failed to load users");
       const data = await res.json();
       if (data?.users) {
@@ -102,9 +107,8 @@ export default function UserManagementPage() {
   const clearFilters = () => { setSearch(""); setRoleFilter(""); setStatusFilter(""); };
 
   const deleteUser = async (userId: string) => {
-    const res = await fetch(`http://localhost:9000/users/${userId}`, {
+    const res = await authFetch(`${BASE_API_URL}/users/${userId}`, {
       method: "DELETE",
-      headers: { Authorization: token ? `Bearer ${token}` : "" },
     });
     if (!res.ok) throw new Error("Failed to delete user");
     setUsers((prev) => prev.filter((u) => u.id !== userId));
@@ -120,10 +124,10 @@ export default function UserManagementPage() {
             <button
               onClick={async () => {
                 toast.dismiss(t.id);
-                try { await deleteUser(userId); toast.success("User deleted"); fetchUsers(); } 
+                try { await deleteUser(userId); toast.success("User deleted"); fetchUsers(); }
                 catch { toast.error("Delete failed"); }
               }}
-              className="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600 transition"
+              className="bg-red text-white px-3 py-1 rounded text-sm hover:bg-opacity-90 transition"
             >
               Yes, Delete
             </button>
@@ -162,14 +166,20 @@ export default function UserManagementPage() {
       if (!formData.username || !formData.email) { toast.error("Username and Email are required"); return; }
 
       let userId = selectedUser?.id;
-      const headers = { "Content-Type": "application/json", Authorization: token ? `Bearer ${token}` : "" };
-
       if (selectedUser) {
-        const res = await fetch(`http://localhost:9000/users/${userId}`, { method: "PUT", headers, body: JSON.stringify({ username: formData.username, email: formData.email }) });
+        const res = await authFetch(`${BASE_API_URL}/users/${userId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: formData.username, email: formData.email })
+        });
         if (!res.ok) throw new Error("Update failed");
         toast.success("User updated successfully!");
       } else {
-        const res = await fetch("http://localhost:9000/users/create", { method: "POST", headers, body: JSON.stringify(formData) });
+        const res = await authFetch(`${BASE_API_URL}/users`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(formData)
+        });
         if (!res.ok) throw new Error("Creation failed");
         const data = await res.json();
         userId = data.user?.id;
@@ -177,7 +187,11 @@ export default function UserManagementPage() {
       }
 
       if (formData.role && userId) {
-        const res = await fetch(`http://localhost:9000/users/${userId}/change_role`, { method: "PUT", headers, body: JSON.stringify({ userId, roleId: formData.role }) });
+        const res = await authFetch(`${BASE_API_URL}/users/${userId}/change_role`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, roleId: formData.role })
+        });
         if (!res.ok) throw new Error("Role assignment failed");
         toast.success("Role assigned successfully!");
       }
@@ -187,107 +201,162 @@ export default function UserManagementPage() {
     } catch (error: any) { console.error(error); toast.error(error.message || "Something went wrong"); }
   };
 
-const handleResetPassword = async (userId: string, username: string) => {
-  toast(
-    (t) => (
-      <div className="flex flex-col">
-        <p className="font-semibold mb-2">Reset Password</p>
-        <p>Are you sure you want to reset the password for <b>{username}</b>?</p>
-        <div className="flex gap-2 mt-3 justify-end">
-          <button
-            onClick={async () => {
-              toast.dismiss(t.id);
-              try {
-                const res = await fetch(`http://localhost:9000/auth/reset_default/${userId}`, {
-                  method: "PUT",
-                  headers: { Authorization: token ? `Bearer ${token}` : "", "Content-Type": "application/json" },
-                });
-                if (!res.ok) throw new Error("Reset failed");
-                toast.success("Password reset to default successfully!");
-              } catch (error) {
-                console.error(error);
-                toast.error("Password reset failed");
-              }
-            }}
-            className="bg-yellow-500 text-white px-3 py-1 rounded text-sm hover:bg-yellow-600 transition"
-          >
-            Yes, Reset
-          </button>
-          <button
-            onClick={() => toast.dismiss(t.id)}
-            className="bg-gray-300 px-3 py-1 rounded text-sm hover:bg-gray-400 transition"
-          >
-            Cancel
-          </button>
+  const handleResetPassword = async (userId: string, username: string) => {
+    toast(
+      (t) => (
+        <div className="flex flex-col">
+          <p className="font-semibold mb-2">Reset Password</p>
+          <p>Are you sure you want to reset the password for <b>{username}</b>?</p>
+          <div className="flex gap-2 mt-3 justify-end">
+            <button
+              onClick={async () => {
+                toast.dismiss(t.id);
+                try {
+                  const res = await authFetch(`${BASE_API_URL}/auth/reset_default/${userId}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                  });
+                  if (!res.ok) throw new Error("Reset failed");
+                  toast.success("Password reset to default successfully!");
+                } catch (error) {
+                  console.error(error);
+                  toast.error("Password reset failed");
+                }
+              }}
+              className="bg-red text-white px-3 py-1 rounded text-sm hover:bg-opacity-90 transition"
+            >
+              Yes, Reset
+            </button>
+            <button
+              onClick={() => toast.dismiss(t.id)}
+              className="bg-gray-300 px-3 py-1 rounded text-sm hover:bg-gray-400 transition"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
-      </div>
-    ),
-    { duration: Infinity }
-  );
-};
+      ),
+      { duration: Infinity }
+    );
+  };
 
   return (
-    <div className="p-6 space-y-6 min-h-screen bg-slate-50">
+    <div className="p-6 space-y-6">
       <Toaster position="top-right" />
-      
+
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <h2 className="text-2xl font-bold text-[#006BC0]">User Management</h2>
-        <button className="flex items-center gap-2 px-4 py-2 bg-[#006BC0] text-white rounded-lg hover:bg-[#005a9c] transition" onClick={() => openUserModal()}>
-          <Plus size={16} /> Add User
-        </button>
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+        <h1 className="text-2xl font-bold flex items-center gap-3 text-brand-dark">
+          <UsersIcon className="text-red" size={28} /> User Management
+        </h1>
+        {currentUser?.role?.name === "Admin" && (
+          <button
+            onClick={() => openUserModal()}
+            className="flex items-center gap-2 bg-red text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
+          >
+            <Plus size={18} /> Add User
+          </button>
+        )}
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div className="flex items-center border rounded px-2 py-1 bg-white shadow-sm">
-          <Search size={16} />
-          <input type="text" placeholder="Search user" value={search} onChange={(e) => setSearch(e.target.value)} className="ml-2 outline-none" />
+      {/* Filters Overlay bar style */}
+      <div className="bg-white p-2 pl-4 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap items-center gap-4">
+        <div className="flex items-center flex-1 min-w-[300px]">
+          <input
+            type="text"
+            placeholder="Search user..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full py-2 text-sm focus:outline-none bg-transparent placeholder:text-gray-400"
+          />
+          <span className="text-gray-400 px-3 border-r border-gray-100">
+            <Search size={18} />
+          </span>
         </div>
-        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="border rounded px-2 py-1">
+
+        <select
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value)}
+          className="bg-gray-50 border-none rounded-lg px-3 py-2 text-sm font-bold text-gray-600 focus:ring-red/20 outline-none"
+        >
           <option value="">All Roles</option>
           {roles.map((r) => (<option key={r.id} value={r.id}>{r.name}</option>))}
         </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border rounded px-2 py-1">
-          <option value="">All Status</option>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="bg-gray-50 border-none rounded-lg px-3 py-2 text-sm font-bold text-gray-600 focus:ring-red/20 outline-none"
+        >
+          <option value="">All Statuses</option>
           <option value="Active">Active</option>
           <option value="Pending">Pending</option>
         </select>
-        <button onClick={clearFilters} className="flex items-center gap-1 px-3 py-1 bg-gray-400 text-white rounded hover:bg-gray-500"><X size={16} /> Clear</button>
+
+        <button
+          onClick={clearFilters}
+          className="flex items-center gap-2 bg-gray-100 text-gray-600 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-gray-200 transition-colors mr-2"
+        >
+          <X size={16} /> Clear
+        </button>
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto bg-white shadow rounded">
+      <div className="overflow-x-auto bg-white rounded-xl shadow-sm border border-gray-100">
         {loading ? (
-          <div className="flex justify-center items-center p-6 text-[#006BC0]">
-            <Loader2 className="animate-spin" size={24} /> Loading users...
+          <div className="flex justify-center items-center p-12 text-red">
+            <Loader2 className="animate-spin" size={32} />
           </div>
         ) : (
-          <table className="min-w-full table-auto">
-            <thead className="bg-gray-700 text-white">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-black/85 text-white">
               <tr>
-                <th className="px-4 py-2 text-left">Username</th>
-                <th className="px-4 py-2 text-left">Created At</th>
-                <th className="px-4 py-2 text-left">Email</th>
-                <th className="px-4 py-2 text-left">Status</th>
-                <th className="px-4 py-2 text-left">Role</th>
-                <th className="px-4 py-2 text-center">Actions</th>
+                <th className="p-4 font-bold tracking-wide">Username</th>
+                <th className="p-4 font-bold tracking-wide">Created At</th>
+                <th className="p-4 font-bold tracking-wide">Email</th>
+                <th className="p-4 font-bold tracking-wide">Status</th>
+                <th className="p-4 font-bold tracking-wide">Role</th>
+                <th className="p-4 font-bold tracking-wide text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
               {paginatedUsers.length > 0 ? paginatedUsers.map((u) => (
-                <tr key={u.id} className="border-b hover:bg-gray-50">
-                  <td className="px-4 py-2">{u.username}</td>
-                  <td className="px-4 py-2">{new Date(u.createdAt).toLocaleDateString()}</td>
-                  <td className="px-4 py-2">{u.email}</td>
-                  <td className="px-4 py-2">{u.status}</td>
-                  <td className="px-4 py-2">{u.role?.name || "-"}</td>
-                  <td className="px-4 py-2 flex gap-2 justify-center">
-                    <Button size="sm" className="bg-[#62B144] hover:bg-[#4f9136] text-white" onClick={() => openUserModal(u)}><Edit size={16} /></Button>
-                    <Button size="sm" className="bg-red-500 hover:bg-red-600 text-white" onClick={() => handleDelete(u.id, u.username)}><Trash2 size={16} /></Button>
-                     <Button size="sm" className="bg-yellow-500 hover:bg-yellow-600 text-white" onClick={() => handleResetPassword(u.id, u.username)}>
-                      Reset Password
-                    </Button>
+                <tr key={u.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
+                  <td className="p-4 font-semibold text-gray-900">{u.username}</td>
+                  <td className="p-4 text-gray-500 text-xs">{new Date(u.createdAt).toLocaleDateString()}</td>
+                  <td className="p-4 text-gray-600">{u.email}</td>
+                  <td className="p-4">
+                    <span className={`px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${u.status === "Active" ? "bg-green-50 text-green" :
+                      u.status === "Pending" ? "bg-yellow-500 text-yellow" :
+                        "bg-red-50 text-red"
+                      }`}>
+                      {u.status}
+                    </span>
+                  </td>
+                  <td className="p-4 text-gray-900 font-medium">{u.role?.name || "-"}</td>
+                  <td className="p-4 flex gap-3 justify-center">
+                    {currentUser?.role?.name === "Admin" && (
+                      <>
+                        <button
+                          onClick={() => openUserModal(u)}
+                          className="text-yellow hover:text-opacity-80 transition-colors p-1"
+                        >
+                          <Edit size={18} />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(u.id, u.username)}
+                          className="text-red hover:text-opacity-80 transition-colors p-1"
+                        >
+                          <Trash2 size={18} />
+                        </button>
+                        <button
+                          onClick={() => handleResetPassword(u.id, u.username)}
+                          className="bg-red/5 text-red px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-red hover:text-white transition-all shadow-sm shadow-red/10"
+                        >
+                          Reset Password
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               )) : (
@@ -299,32 +368,60 @@ const handleResetPassword = async (userId: string, username: string) => {
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex justify-end gap-2 mt-2">
-          <Button onClick={() => setPage(p => Math.max(p - 1, 1))} disabled={page === 1}>Prev</Button>
-          <span className="px-2 py-1 bg-gray-100 rounded">{page} / {totalPages}</span>
-          <Button onClick={() => setPage(p => Math.min(p + 1, totalPages))} disabled={page === totalPages}>Next</Button>
-        </div>
-      )}
+      <Pagination
+        currentPage={page}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        totalResults={filteredUsers.length}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+      />
 
       {/* User Modal */}
       {showUserModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded shadow-lg max-w-md w-full space-y-2">
-            <h3 className="text-lg font-semibold">{selectedUser ? "Edit User" : "Add User"}</h3>
-            <input type="text" placeholder="Username" value={formData.username} onChange={(e) => setFormData({...formData, username: e.target.value})} className="border px-2 py-1 rounded w-full"/>
-            <input type="email" placeholder="Email" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="border px-2 py-1 rounded w-full"/>
-            {!selectedUser && <>
-              <input type="password" placeholder="Password" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="border px-2 py-1 rounded w-full"/>
-              <input type="password" placeholder="Confirm Password" value={formData.confirm_password} onChange={(e) => setFormData({...formData, confirm_password: e.target.value})} className="border px-2 py-1 rounded w-full"/>
-            </>}
-            <select value={formData.role || ""} onChange={(e) => setFormData({...formData, role: e.target.value})} className="border px-2 py-1 rounded w-full">
-              <option value="">Select Role</option>
-              {roles.map((r) => (<option key={r.id} value={r.id}>{r.name}</option>))}
-            </select>
-            <div className="flex justify-end gap-2 mt-4">
-              <button onClick={() => setShowUserModal(false)} className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300">Cancel</button>
-              <button onClick={handleSaveUser} className="px-4 py-2 bg-[#62B144] text-white rounded hover:bg-[#006BC0]">{selectedUser ? "Update" : "Create"}</button>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white p-8 rounded-xl shadow-2xl max-w-md w-full relative">
+            <button onClick={() => setShowUserModal(false)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors">
+              <X size={20} />
+            </button>
+            <h3 className="text-xl font-bold text-dark mb-6">{selectedUser ? "Edit User" : "Add User"}</h3>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Username</label>
+                <input type="text" placeholder="Username" value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Email Address</label>
+                <input type="email" placeholder="Email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+              </div>
+
+              {!selectedUser && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Password</label>
+                    <input type="password" placeholder="Password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Confirm</label>
+                    <input type="password" placeholder="Confirm" value={formData.confirm_password} onChange={(e) => setFormData({ ...formData, confirm_password: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">User Role</label>
+                <select value={formData.role || ""} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all appearance-none cursor-pointer">
+                  <option value="">Select Role</option>
+                  {roles.map((r) => (<option key={r.id} value={r.id}>{r.name}</option>))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-3 mt-8 pt-6 border-t border-gray-100">
+                <button onClick={() => setShowUserModal(false)} className="px-6 py-2.5 bg-gray-100 text-gray-600 rounded-lg text-sm font-bold hover:bg-gray-200 transition-all">Cancel</button>
+                <button onClick={handleSaveUser} className="px-8 py-2.5 bg-red text-white rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm shadow-red/20 active:scale-95">{selectedUser ? "Update User" : "Create User"}</button>
+              </div>
             </div>
           </div>
         </div>
