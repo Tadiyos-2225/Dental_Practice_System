@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { ReportController } from "../controllers/reportController";
+import { authorize } from "../middleware/authMiddleware";
 
 const router = Router();
+
+router.use(authorize());
 
 // Filter report (daily, weekly, monthly)
 router.get("/:type", ReportController.generateReport);

@@ -5,6 +5,7 @@ import { Patient } from "./Patient";
 import { MedicalRecord } from "./MedicalRecord";
 import { Service } from "./Service";
 import { LabResult } from "./Labresult";
+import { Appointment } from "./Appointment";
 
 @Entity()
 export class User {
@@ -25,6 +26,15 @@ export class User {
   @Column({ type: 'enum', enum: ['Active', 'Pending'], default: 'Pending' })
   status!: 'Active' | 'Pending';
 
+  @Column({ nullable: true })
+  refreshToken?: string;
+
+  @Column({ nullable: true })
+  resetPasswordToken?: string;
+
+  @Column({ type: "timestamp", nullable: true })
+  resetPasswordExpires?: Date;
+
   @ManyToOne(() => Role, (role) => role.users, { eager: true })
   role!: Role;
 
@@ -36,10 +46,13 @@ export class User {
   patients?: Patient[];
 
   @OneToMany(() => Service, (service) => service.doctor)
-  serviceId?: Service[];
-  
- @OneToMany(() => LabResult, (lab) => lab.labUser)
+  services?: Service[];
+
+  @OneToMany(() => LabResult, (lab) => lab.labUser)
   labResults?: LabResult[];
+
+  @OneToMany(() => Appointment, (appointment) => appointment.doctorUser)
+  appointments?: Appointment[];
 
 
   @CreateDateColumn()

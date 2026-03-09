@@ -15,7 +15,7 @@ export class AppointmentController {
   // ----------------------------------------------------------------------------------------
   static async create(req: Request, res: Response) {
     try {
-      const { patientId, serviceId, appointmentDate, status } = req.body;
+      const { patientId, serviceId, appointmentDate, status, checkInStatus } = req.body;
 
       const patient = await patientRepo.findOne({
         where: { id: patientId },
@@ -35,7 +35,8 @@ export class AppointmentController {
         service,
         appointmentDate: new Date(appointmentDate),
         status: status || "Pending",
-        
+        checkInStatus: checkInStatus || "Scheduled",
+        checkInTime: checkInStatus === "Waiting" ? new Date() : undefined
       });
 
       const saved = await appointmentRepo.save(appointment);
@@ -53,24 +54,24 @@ export class AppointmentController {
   // ----------------------------------------------------------------------------------------
   // 2. GET ALL APPOINTMENTS
   // ----------------------------------------------------------------------------------------
- static async getAll(req: Request, res: Response) {
-  try {
-    const appointments = await appointmentRepo.find({
-      relations: {
-        patient: {
-          assignedDoctor: true,
+  static async getAll(req: Request, res: Response) {
+    try {
+      const appointments = await appointmentRepo.find({
+        relations: {
+          patient: {
+            assignedDoctor: true,
+          },
+          service: true,
         },
-        service: true,
-      },
-      order: { appointmentDate: "DESC" },
-    });
+        order: { appointmentDate: "DESC" },
+      });
 
-    return res.json(appointments);
-  } catch (error) {
-    console.error("Error fetching appointments:", error);
-    return res.status(500).json({ message: "Failed to fetch appointments." });
+      return res.json(appointments);
+    } catch (error) {
+      console.error("Error fetching appointments:", error);
+      return res.status(500).json({ message: "Failed to fetch appointments." });
+    }
   }
-}
 
 
   // ----------------------------------------------------------------------------------------
@@ -306,6 +307,78 @@ export class AppointmentController {
       return res.json(appointments);
     } catch (error) {
       console.error("Error fetching patient appointments:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------
+  // 10. GET DOCTOR'S APPOINTMENTS (FOR DASHBOARD)
+  // ----------------------------------------------------------------------------------------
+  static async getMyAppointments(req: Request, res: Response) {
+    try {
+      const { doctorId } = req.params;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today);
+      tomorrow.setDate(today.getDate() + 1);
+
+      const appointments = await appointmentRepo.find({
+        where: {
+          patient: {
+            assignedDoctor: { id: doctorId }
+          },
+          appointmentDate: Between(today, tomorrow)
+        },
+        relations: {
+          patient: true,
+          service: true,
+        },
+        order: { appointmentDate: "ASC" },
+      });
+
+      return res.json(appointments);
+    } catch (error) {
+      console.error("Error fetching doctor appointments:", error);
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------
+  // 11. CHECK-IN PATIENT
+  // ----------------------------------------------------------------------------------------
+  static async checkIn(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { status } = req.body; // Waiting | In-Progress | Seen
+
+      const appointment = await appointmentRepo.findOne({
+        where: { id: Number(id) },
+      });
+
+      if (!appointment) {
+        return res.status(404).json({ message: "Appointment not found" });
+      }
+
+      appointment.checkInStatus = status;
+
+      // Update main status for synchronization
+      if (status === "In-Progress") {
+        appointment.status = "InProgress";
+      } else if (status === "Seen") {
+        appointment.status = "Completed";
+      }
+
+      if (status === "Waiting" && !appointment.checkInTime) {
+        appointment.checkInTime = new Date();
+      }
+
+      await appointmentRepo.save(appointment);
+
+      return res.json({
+        message: `Patient checked in as ${status}`,
+        appointment,
+      });
+    } catch (error) {
+      console.error("Error during check-in:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }

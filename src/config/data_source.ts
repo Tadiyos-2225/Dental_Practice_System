@@ -8,11 +8,13 @@ import { Payment } from '../models/Payment';
 import { Appointment } from '../models/Appointment';
 import { MedicalRecord } from '../models/MedicalRecord';
 import { LabResult } from '../models/Labresult';
-import { RequestedService } from '../models/RequestedService ';
-
-
+import { RequestedService } from '../models/RequestedService';
+import { AuditLog } from '../models/AuditLog';
 import { Report } from '../models/Report';
+import { CaseReview, CaseComment } from '../models/CaseReview';
 
+import { MedicalCertificate } from '../models/MedicalCertificate';
+import { PatientIntake } from '../models/PatientIntake';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -24,7 +26,7 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASS || 'postgres',
   database: process.env.DB_NAME || 'Dental-practice',
-  entities: [User,Role,Service,Patient,Payment,Appointment,Report,MedicalRecord,LabResult,RequestedService],
-  synchronize: true, 
+  entities: [User, Role, Service, Patient, Payment, Appointment, Report, MedicalRecord, LabResult, RequestedService, AuditLog, CaseReview, CaseComment, MedicalCertificate, PatientIntake],
+  synchronize: true,
   logging: true,
 });

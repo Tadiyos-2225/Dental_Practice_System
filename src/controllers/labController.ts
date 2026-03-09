@@ -3,7 +3,10 @@ import { AppDataSource } from "../config/data_source";
 import { LabResult } from "../models/Labresult";
 import { MedicalRecord } from "../models/MedicalRecord";
 import { User } from "../models/User";
-import { RequestedService } from "../models/RequestedService ";
+import { emitToUser } from "../sockets/notificationHandler";
+import { RequestedService } from "../models/RequestedService";
+import { Appointment } from "../models/Appointment";
+import { Between } from "typeorm";
 
 const labResultRepo = AppDataSource.getRepository(LabResult);
 const recordRepo = AppDataSource.getRepository(MedicalRecord);
@@ -12,6 +15,72 @@ const requestedServiceRepo = AppDataSource.getRepository(RequestedService);
 
 export class LabController {
   // ✅ Create lab result
+  // ✅ Get all pending lab requests
+  static async getPendingLabRequests(req: Request, res: Response) {
+    try {
+      const requests = await requestedServiceRepo
+        .createQueryBuilder("rs")
+        .innerJoinAndSelect("rs.medicalRecord", "medicalRecord")
+        .leftJoinAndSelect("medicalRecord.patient", "patient")
+        .leftJoinAndSelect("rs.baseService", "baseService")
+        .where("rs.status = :status", { status: "Pending" })
+        .andWhere("LOWER(baseService.name) NOT IN (:...adminServices)", { adminServices: ["card renewal", "patient card"] })
+        .orderBy("rs.createdAt", "DESC")
+        .getMany();
+
+      return res.json(requests);
+    } catch (error) {
+      console.error("Error fetching lab requests:", error);
+      return res.status(500).json({
+        message: "Failed to fetch lab requests",
+        error: (error as Error).message
+      });
+    }
+  }
+  // ✅ Get all completed lab requests
+  static async getCompletedResults(req: Request, res: Response) {
+    try {
+      const requests = await requestedServiceRepo
+        .createQueryBuilder("rs")
+        .innerJoinAndSelect("rs.medicalRecord", "medicalRecord")
+        .leftJoinAndSelect("medicalRecord.patient", "patient")
+        .leftJoinAndSelect("rs.baseService", "baseService")
+        .where("rs.status = :status", { status: "Completed" })
+        .andWhere("LOWER(baseService.name) NOT IN (:...adminServices)", { adminServices: ["card renewal", "patient card"] })
+        .orderBy("rs.createdAt", "DESC")
+        .getMany();
+
+      return res.json(requests);
+    } catch (error) {
+      console.error("Error fetching completed results:", error);
+      return res.status(500).json({
+        message: "Failed to fetch completed results",
+        error: (error as Error).message
+      });
+    }
+  }
+
+  // ✅ Get ALL lab requests (no status filter)
+  static async getAllLabResults(req: Request, res: Response) {
+    try {
+      const requests = await requestedServiceRepo
+        .createQueryBuilder("rs")
+        .innerJoinAndSelect("rs.medicalRecord", "medicalRecord")
+        .leftJoinAndSelect("medicalRecord.patient", "patient")
+        .leftJoinAndSelect("rs.baseService", "baseService")
+        .where("LOWER(baseService.name) NOT IN (:...adminServices)", { adminServices: ["card renewal", "patient card"] })
+        .orderBy("rs.createdAt", "DESC")
+        .getMany();
+
+      return res.json(requests);
+    } catch (error) {
+      console.error("Error fetching all lab requests:", error);
+      return res.status(500).json({
+        message: "Failed to fetch all lab requests",
+        error: (error as Error).message
+      });
+    }
+  }
   static async createLabResult(req: Request, res: Response) {
     try {
       const { recordId, testName, result, laboratoryName, serviceId, serviceDescription } = req.body;
@@ -26,10 +95,14 @@ export class LabController {
 
       const record = await recordRepo.findOne({
         where: { id: recordId },
-        relations: ["patient", "services", "services.baseService"],
+        relations: ["patient", "doctor", "services", "services.baseService"],
       });
 
       if (!record) return res.status(404).json({ message: "Medical record not found" });
+
+      // Handle file upload
+      const file = req.file;
+      const fileUrl = file ? `/uploads/lab-results/${file.filename}` : undefined;
 
       let updatedService: RequestedService | undefined;
 
@@ -39,6 +112,10 @@ export class LabController {
         if (!updatedService) return res.status(404).json({ message: "Requested service not found in this record" });
 
         updatedService.status = "Completed";
+        if (fileUrl) updatedService.fileUrl = fileUrl;
+        if (testName) updatedService.testName = testName;
+        if (result) updatedService.result = result;
+        if (laboratoryName) updatedService.laboratoryName = laboratoryName;
 
         if (serviceDescription) updatedService.baseService.description = serviceDescription;
 
@@ -52,9 +129,56 @@ export class LabController {
         result,
         laboratoryName,
         labUser: user,
+        fileUrl,
+        request: updatedService,
       });
 
       await labResultRepo.save(labResult);
+
+      // Emit real-time notification to the Doctor who ordered it
+      if (record.doctor?.id) {
+        emitToUser(record.doctor.id, "lab_completed", {
+          message: `Lab results ready for ${record.patient?.firstName} ${record.patient?.lastName}`,
+          labResultId: labResult.id,
+        });
+      }
+
+      // ✅ Check if ALL lab services for this record are now completed
+      try {
+        const appointmentRepo = AppDataSource.getRepository(Appointment);
+
+        const fullRecord = await recordRepo.findOne({
+          where: { id: recordId },
+          relations: ["services", "patient"]
+        });
+
+        if (fullRecord && fullRecord.services && fullRecord.services.length > 0) {
+          const allServicesDone = fullRecord.services.every(s => s.status === "Completed");
+
+          if (allServicesDone) {
+            const todayStart = new Date();
+            todayStart.setHours(0, 0, 0, 0);
+            const todayEnd = new Date();
+            todayEnd.setHours(23, 59, 59, 999);
+
+            const appointment = await appointmentRepo.findOne({
+              where: {
+                patient: { id: fullRecord.patient.id },
+                status: "InProgress",
+                appointmentDate: Between(todayStart, todayEnd)
+              }
+            });
+
+            if (appointment) {
+              appointment.status = "Completed";
+              appointment.checkInStatus = "Seen";
+              await appointmentRepo.save(appointment);
+            }
+          }
+        }
+      } catch (checkErr) {
+        console.error("Failed to auto-complete appointment via lab:", checkErr);
+      }
 
       return res.status(201).json({
         message: "Lab result created successfully and requested service updated",
@@ -128,11 +252,19 @@ export class LabController {
 
       if (!lab) return res.status(404).json({ message: "Lab result not found" });
 
+      const file = req.file;
+      const fileUrl = file ? `/uploads/lab-results/${file.filename}` : undefined;
+
       lab.testName = testName ?? lab.testName;
       lab.result = result ?? lab.result;
       lab.laboratoryName = laboratoryName ?? lab.laboratoryName;
+      if (fileUrl) lab.fileUrl = fileUrl;
 
       await labResultRepo.save(lab);
+
+      // Also update the associated requested service if possible
+      // (This assumes a 1:1 or logic that links them, though the relationship might be loose in current code)
+      // For now, focusing on the lab result entity which the frontend fetches.
 
       return res.json(lab);
     } catch (error) {
@@ -157,6 +289,38 @@ export class LabController {
       return res.json({ message: "Lab result deleted" });
     } catch (error) {
       return res.status(500).json({ message: "Failed to delete lab result" });
+    }
+  }
+
+  static async getUnviewedCount(req: Request, res: Response) {
+    try {
+      const { doctorId } = req.params;
+      const count = await labResultRepo.count({
+        where: {
+          patient: { assignedDoctor: { id: doctorId } },
+          isViewedByDoctor: false,
+        },
+      });
+      return res.json({ count });
+    } catch (error) {
+      console.error("Error fetching unviewed lab count:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
+  static async markAsViewed(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const labResult = await labResultRepo.findOne({ where: { id: Number(id) } });
+      if (!labResult) return res.status(404).json({ message: "Lab result not found" });
+
+      labResult.isViewedByDoctor = true;
+      await labResultRepo.save(labResult);
+
+      return res.json({ message: "Acknowledged" });
+    } catch (error) {
+      console.error("Error marking lab as viewed:", error);
+      return res.status(500).json({ message: "Internal server error" });
     }
   }
 }

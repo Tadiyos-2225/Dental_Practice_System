@@ -27,7 +27,7 @@ export class Card {
   @OneToMany(() => Appointment, (appointment) => appointment.service)
   appointments?: Appointment[];
 
-  @OneToMany(() => Payment, (payment) => payment.service)
+  @OneToMany(() => Payment, (payment) => payment.requestedService)
   payments?: Payment[];
 
   @OneToMany(() => MedicalRecord, (record) => record.services)

@@ -8,7 +8,10 @@ import { MedicalRecord } from "../models/MedicalRecord";
 import { Service } from "../models/Service";
 import { ILike, Between, In, Repository } from "typeorm";
 import multer from "multer";
- 
+import * as XLSX from "xlsx";
+
+import { AuditLogger } from "../utils/auditLogger";
+
 const patientRepo = AppDataSource.getRepository(Patient);
 const userRepo = AppDataSource.getRepository(User);
 const appointmentRepo = AppDataSource.getRepository(Appointment);
@@ -53,14 +56,24 @@ const getDateRange = (
 };
 
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, "uploads/medical_records"),
+  destination: (req, file, cb) => {
+    const dest = file.fieldname === "excel" ? "uploads/bulk" : "uploads/medical_records";
+    cb(null, dest);
+  },
   filename: (req, file, cb) => cb(null, Date.now() + "-" + file.originalname),
 });
 
 const fileFilter = (req: Request, file: Express.Multer.File, cb: any) => {
-  const allowedTypes = ["image/jpeg", "image/png", "application/pdf"];
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "application/pdf",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv"
+  ];
   if (allowedTypes.includes(file.mimetype)) cb(null, true);
-  else cb(new Error("Only JPG, PNG, and PDF files are allowed"), false);
+  else cb(new Error("Invalid file type. Only JPG, PNG, PDF, and Excel are allowed"), false);
 };
 
 export const upload = multer({
@@ -69,27 +82,52 @@ export const upload = multer({
   fileFilter,
 }).array("files");
 
+export const bulkUpload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter,
+}).any();
+
 export class PatientController {
-static filterPatientsByPaymentStatus(arg0: string, filterPatientsByPaymentStatus: any) {
-      throw new Error("Method not implemented.");
+  static async filterPatientsByPaymentStatus(req: Request, res: Response) {
+    try {
+      const { status } = req.query; // "Paid", "Pending", "Partial"
+      if (!status) return res.status(400).json({ message: "Payment status filter is required" });
+
+      const patients = await patientRepo
+        .createQueryBuilder("patient")
+        .innerJoin("patient.services", "rs")
+        .where("rs.payment_status = :status", { status })
+        .leftJoinAndSelect("patient.assignedDoctor", "doctor")
+        .orderBy("patient.createdAt", "DESC")
+        .getMany();
+
+      const patientsWithStatus = patients.map((p) => ({
+        ...p,
+        status: PatientController.getPatientStatus(p),
+      }));
+      return res.status(200).json(patientsWithStatus);
+    } catch (error) {
+      console.error("Error filtering by payment status:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
   }
-static async activatePatient(patient: Patient, repo: Repository<Patient>) {
+  static async activatePatient(patient: Patient, repo: Repository<Patient>) {
     const fifteenDaysFromNow = new Date();
     fifteenDaysFromNow.setDate(fifteenDaysFromNow.getDate() + 15);
     patient.serviceEndDate = fifteenDaysFromNow;
     await repo.save(patient);
   }
-static getPatientStatus(patient: Patient): "Active" | "Inactive" {
+  static getPatientStatus(patient: Patient): "Active" | "Inactive" {
     if (!patient.serviceEndDate) return "Inactive";
     return new Date(patient.serviceEndDate) > new Date() ? "Active" : "Inactive";
   }
-static async createPatient(req: Request, res: Response) {
+  static async createPatient(req: Request, res: Response) {
     try {
       const {
         firstName,
         lastName,
         gender,
-        dateOfBirth,
         phoneNumber,
         email,
         cardNumber,
@@ -97,14 +135,16 @@ static async createPatient(req: Request, res: Response) {
         subcity,
         houseNumber,
         allergies,
+        medicalHistory,
+        dentalHistory,
         assignedDoctorId,
+        age,
+        documents
       } = req.body;
 
       if (!firstName || !lastName || !phoneNumber)
         return res.status(400).json({ message: "First name, last name, and phone number are required" });
 
-      const existingPhone = await patientRepo.findOne({ where: { phoneNumber } });
-      if (existingPhone) return res.status(400).json({ message: "Phone number already exists" });
 
       if (cardNumber) {
         const existingCard = await patientRepo.findOne({ where: { cardNumber } });
@@ -122,7 +162,6 @@ static async createPatient(req: Request, res: Response) {
         firstName,
         lastName,
         gender,
-        dateOfBirth,
         phoneNumber,
         email,
         cardNumber,
@@ -130,7 +169,11 @@ static async createPatient(req: Request, res: Response) {
         subcity,
         houseNumber,
         allergies: Array.isArray(allergies) ? allergies : allergies ? [allergies] : undefined,
+        medicalHistory,
+        dentalHistory,
         assignedDoctor,
+        age: age ? parseInt(age) : undefined,
+        documents: Array.isArray(documents) ? documents : documents ? [documents] : undefined,
       });
 
       const newPatient = await patientRepo.save(patient);
@@ -145,7 +188,7 @@ static async createPatient(req: Request, res: Response) {
       return res.status(500).json({ message: "Internal server error", error: (error as any).message });
     }
   }
-static async getAllPatients(req: Request, res: Response) {
+  static async getAllPatients(req: Request, res: Response) {
     try {
       const patients = await patientRepo.find({ relations: ["assignedDoctor"], order: { createdAt: "DESC" } });
       const patientsWithStatus = patients.map((p) => ({ ...p, status: PatientController.getPatientStatus(p) }));
@@ -155,7 +198,7 @@ static async getAllPatients(req: Request, res: Response) {
       return res.status(500).json({ message: "Internal server error" });
     }
   }
-static async getPatientById(req: Request, res: Response) {
+  static async getPatientById(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -180,7 +223,6 @@ static async getPatientById(req: Request, res: Response) {
         firstName,
         lastName,
         gender,
-        dateOfBirth,
         phoneNumber,
         email,
         cardNumber,
@@ -189,15 +231,11 @@ static async getPatientById(req: Request, res: Response) {
         houseNumber,
         allergies,
         assignedDoctorId,
+        age,
       } = req.body;
 
       const patient = await patientRepo.findOne({ where: { id }, relations: ["assignedDoctor"] });
       if (!patient) return res.status(404).json({ message: "Patient not found" });
-
-      if (phoneNumber && phoneNumber !== patient.phoneNumber) {
-        const existingPhone = await patientRepo.findOne({ where: { phoneNumber } });
-        if (existingPhone) return res.status(400).json({ message: "Phone number already in use" });
-      }
 
       if (cardNumber && cardNumber !== patient.cardNumber) {
         const existingCard = await patientRepo.findOne({ where: { cardNumber } });
@@ -215,7 +253,6 @@ static async getPatientById(req: Request, res: Response) {
         firstName,
         lastName,
         gender,
-        dateOfBirth,
         phoneNumber,
         email,
         cardNumber,
@@ -224,6 +261,7 @@ static async getPatientById(req: Request, res: Response) {
         houseNumber,
         allergies: Array.isArray(allergies) ? allergies : patient.allergies,
         assignedDoctor,
+        age: age ? parseInt(age) : patient.age,
       });
 
       const updated = await patientRepo.save(patient);
@@ -239,13 +277,60 @@ static async getPatientById(req: Request, res: Response) {
       const patient = await patientRepo.findOne({ where: { id } });
       if (!patient) return res.status(404).json({ message: "Patient not found" });
       await patientRepo.remove(patient);
+      await AuditLogger.log(req, "DELETE_PATIENT", "PATIENTS", { patientId: id, patientName: `${patient.firstName} ${patient.lastName}` });
       return res.status(200).json({ message: "Patient deleted successfully" });
     } catch (error) {
       console.error("Error deleting patient:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   }
-  static async getCount(req: Request, res: Response) {
+  static async bulkUploadPatients(req: Request, res: Response) {
+    try {
+      const files = req.files as Express.Multer.File[];
+      const excelFile = files.find(f => f.fieldname === "excel");
+
+      if (!excelFile) {
+        return res.status(400).json({ message: "No Excel file uploaded" });
+      }
+
+      const workbook = XLSX.readFile(excelFile.path);
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      const data = XLSX.utils.sheet_to_json(worksheet) as any[];
+
+      const patientsToCreate = data.map(row => {
+        return patientRepo.create({
+          firstName: row["First Name"] || row["FirstName"],
+          lastName: row["Last Name"] || row["LastName"],
+          phoneNumber: String(row["Phone"] || row["PhoneNumber"] || ""),
+          gender: row["Gender"],
+          age: row["Age"] ? parseInt(row["Age"]) : undefined,
+          cardNumber: row["CardNumber"] || row["Card"],
+          city: row["City"],
+          subcity: row["Subcity"],
+          houseNumber: row["HouseNumber"],
+        });
+      });
+
+      const savedPatients = await patientRepo.save(patientsToCreate);
+
+      // Activate all new patients
+      for (const p of savedPatients) {
+        await PatientController.activatePatient(p, patientRepo);
+      }
+
+      return res.status(201).json({
+        message: `${savedPatients.length} patients uploaded successfully`,
+        count: savedPatients.length
+      });
+
+    } catch (error) {
+      console.error("Error bulk uploading patients:", error);
+      return res.status(500).json({ message: "Bulk upload failed", error: (error as any).message });
+    }
+  }
+
+  static async getActiveCount(req: Request, res: Response) {
     try {
       const count = await patientRepo.count();
       return res.json({ total: count });
@@ -279,7 +364,7 @@ static async getPatientById(req: Request, res: Response) {
           { firstName: ILike(`%${search}%`) },
           { lastName: ILike(`%${search}%`) },
           { phoneNumber: ILike(`%${search}%`) },
-          {cardNumber: ILike(`%${search}%`)},
+          { cardNumber: ILike(`%${search}%`) },
           { email: ILike(`%${search}%`) },
         ],
       });
@@ -305,29 +390,29 @@ static async getPatientById(req: Request, res: Response) {
     }
   }
   static async searchPatients(req: Request, res: Response) {
-  try {
-    const { query } = req.query;
-    if (!query || typeof query !== "string") {
-      return res.status(400).json({ message: "Search query is required" });
+    try {
+      const { query } = req.query;
+      if (!query || typeof query !== "string") {
+        return res.status(400).json({ message: "Search query is required" });
+      }
+
+      const patients = await patientRepo.find({
+        where: [
+          { firstName: ILike(`%${query}%`) },
+          { lastName: ILike(`%${query}%`) },
+          { phoneNumber: ILike(`%${query}%`) },
+          { cardNumber: ILike(`%${query}%`) },
+        ],
+        relations: ["assignedDoctor"], // include doctor info
+        order: { createdAt: "DESC" },
+      });
+
+      return res.status(200).json(patients);
+    } catch (error) {
+      console.error("Error searching patients:", error);
+      return res.status(500).json({ message: "Internal server error" });
     }
-
-    const patients = await patientRepo.find({
-      where: [
-        { firstName: ILike(`%${query}%`) },
-        { lastName: ILike(`%${query}%`) },
-        { phoneNumber: ILike(`%${query}%`) },
-        { cardNumber: ILike(`%${query}%`) },
-      ],
-      relations: ["assignedDoctor"], // include doctor info
-      order: { createdAt: "DESC" },
-    });
-
-    return res.status(200).json(patients);
-  } catch (error) {
-    console.error("Error searching patients:", error);
-    return res.status(500).json({ message: "Internal server error" });
   }
-}
   static async filterPatientsByRegistrationDate(req: Request, res: Response) {
     try {
       const { filter, startDate, endDate } = req.query;
@@ -375,12 +460,24 @@ static async getPatientById(req: Request, res: Response) {
   }
   static async addMedicalHistory(req: Request, res: Response) {
     try {
-      const { id } = req.params; 
+      const { id } = req.params;
 
       const description = req.body.description?.trim() || null;
       const prescribedMedicine = req.body.prescribedMedicine?.trim() || null;
       const dosage = req.body.dosage?.trim() || null;
       const doctorId = req.body.doctorId;
+      const {
+        chiefComplaint,
+        historyOfPresentIllness,
+        pastMedicalHistory,
+        pastDentalHistory,
+        extraOralExamination,
+        intraOralExamination,
+        vitalSigns,
+        procedures,
+        treatmentPlan,
+        toothData
+      } = req.body;
 
       if (!doctorId) {
         return res.status(400).json({ message: "Doctor ID is required" });
@@ -389,13 +486,11 @@ static async getPatientById(req: Request, res: Response) {
       let serviceIds: any[] = [];
       if (req.body.serviceIds) {
         try {
-
           const rawServices = req.body.serviceIds;
-          serviceIds = Array.isArray(rawServices) 
-            ? rawServices 
+          serviceIds = Array.isArray(rawServices)
+            ? rawServices
             : JSON.parse(rawServices);
         } catch (e) {
-
           serviceIds = String(req.body.serviceIds)
             .split(',')
             .map(s => s.trim())
@@ -418,7 +513,7 @@ static async getPatientById(req: Request, res: Response) {
 
       const files = req.files as Express.Multer.File[] || [];
       const singleFile = req.file as Express.Multer.File;
-      
+
       const allFiles = [...files];
       if (singleFile) allFiles.push(singleFile);
 
@@ -427,6 +522,18 @@ static async getPatientById(req: Request, res: Response) {
         url: `/uploads/medical_records${file.filename}`,
       }));
 
+      const parseJson = (val: any) => {
+        if (!val) return undefined;
+        if (typeof val === 'string') {
+          try {
+            return JSON.parse(val);
+          } catch (e) {
+            return val;
+          }
+        }
+        return val;
+      };
+
       const recordData: any = {
         patient,
         doctor,
@@ -434,6 +541,16 @@ static async getPatientById(req: Request, res: Response) {
         description,
         prescribedMedicine,
         dosage,
+        chiefComplaint,
+        historyOfPresentIllness,
+        pastMedicalHistory,
+        pastDentalHistory,
+        extraOralExamination,
+        intraOralExamination,
+        vitalSigns: parseJson(vitalSigns),
+        procedures: parseJson(procedures),
+        treatmentPlan: parseJson(treatmentPlan),
+        toothData: parseJson(toothData)
       };
 
       if (documents.length > 0) {
@@ -442,6 +559,53 @@ static async getPatientById(req: Request, res: Response) {
 
       const record = medicalRepo.create(recordData as MedicalRecord);
       const savedRecord = await medicalRepo.save(record);
+
+      // ✅ Automatically complete pending appointments for today
+      try {
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
+
+        const appointments = await appointmentRepo.find({
+          where: {
+            patient: { id: patient.id },
+            status: In(["Pending", "InProgress"]),
+            appointmentDate: Between(todayStart, todayEnd)
+          }
+        });
+
+        if (appointments.length > 0) {
+          for (const appt of appointments) {
+            appt.status = "Completed";
+            appt.checkInStatus = "Seen";
+            await appointmentRepo.save(appt);
+          }
+        }
+      } catch (apptErr) {
+        console.error("Failed to auto-complete appointments:", apptErr);
+      }
+
+      // ✅ Create Follow-up Appointment if requested
+      try {
+        const { followUpDate, followUpServiceId } = req.body;
+        if (followUpDate && followUpServiceId) {
+          const followUpService = await serviceRepo.findOneBy({ id: Number(followUpServiceId) });
+          if (followUpService) {
+            const followUpAppt = appointmentRepo.create({
+              patient,
+              service: followUpService,
+              appointmentDate: new Date(followUpDate),
+              status: "Pending",
+              checkInStatus: "Scheduled",
+              doctorUser: doctor
+            });
+            await appointmentRepo.save(followUpAppt);
+          }
+        }
+      } catch (followUpErr) {
+        console.error("Failed to create follow-up appointment:", followUpErr);
+      }
 
       return res.status(201).json({
         message: "Medical history added successfully",
@@ -470,7 +634,7 @@ static async getPatientById(req: Request, res: Response) {
       });
 
       if (!histories.length) return res.status(404).json({ message: "No medical histories found" });
-      
+
       return res.status(200).json({ count: histories.length, histories });
     } catch (error) {
       console.error("Error fetching medical histories:", error);
@@ -494,7 +658,7 @@ static async getPatientById(req: Request, res: Response) {
 
       const medicalHistories = await medicalRepo.find({
         where: { patient: { id } },
-        relations: ["doctor", "services"], 
+        relations: ["doctor", "services"],
         order: { createdAt: "DESC" },
       });
 
@@ -519,10 +683,10 @@ static async getPatientById(req: Request, res: Response) {
         return res.status(400).json({ message: "Invalid doctor ID" });
       }
 
-  
+
       const assignedPatients = await patientRepo.find({
         where: { assignedDoctor: { id: doctorId } },
-        relations: ["assignedDoctor", "medicalRecords", "appointments", "payments"],
+        relations: ["assignedDoctor", "medicalRecords", "medicalRecords.services", "medicalRecords.services.baseService", "appointments", "payments"],
         order: { createdAt: "DESC" },
       });
 
@@ -574,28 +738,54 @@ static async getPatientById(req: Request, res: Response) {
       return res.status(500).json({ message: "Server error", error: (err as Error).message });
     }
   }
-static getRecord = async (req: Request, res: Response) => {
-  const { recordId } = req.params;
+  static getRecord = async (req: Request, res: Response) => {
+    const { recordId } = req.params;
 
-  try {
-    const record = await medicalRepo
-      .createQueryBuilder("record")
-      .leftJoinAndSelect("record.doctor", "doctor")
-      .leftJoinAndSelect("record.services", "services")
-      .where("record.id = :id", { id: recordId })
-      .getOne();
+    try {
+      const record = await medicalRepo
+        .createQueryBuilder("record")
+        .leftJoinAndSelect("record.doctor", "doctor")
+        .leftJoinAndSelect("record.services", "services")
+        .where("record.id = :id", { id: recordId })
+        .getOne();
 
-    if (!record) {
-      return res.status(404).json({ message: "Record not found" });
+      if (!record) {
+        return res.status(404).json({ message: "Record not found" });
+      }
+
+      return res.status(200).json(record);
+    } catch (error) {
+      console.error("Error fetching record:", error);
+      return res.status(500).json({ message: "Failed to fetch record", error: (error as Error).message });
     }
+  };
 
-    return res.status(200).json(record);
-  } catch (error) {
-    console.error("Error fetching record:", error);
-    return res.status(500).json({ message: "Failed to fetch record", error: (error as Error).message });
+  static async transferPatient(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { assignedDoctorId } = req.body;
+
+      if (!assignedDoctorId) return res.status(400).json({ message: "New Doctor ID is required" });
+
+      const [patient, doctor] = await Promise.all([
+        patientRepo.findOne({ where: { id } }),
+        userRepo.findOne({ where: { id: assignedDoctorId } })
+      ]);
+
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      if (!doctor) return res.status(404).json({ message: "Doctor not found" });
+
+      patient.assignedDoctor = doctor;
+      await patientRepo.save(patient);
+
+      await AuditLogger.log(req, "TRANSFER_PATIENT", "PATIENTS", { patientId: id, doctorId: assignedDoctorId });
+
+      return res.status(200).json({ message: "Patient transferred successfully", doctor });
+    } catch (error) {
+      console.error("Error transferring patient:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
   }
-};
-
 
 }
 

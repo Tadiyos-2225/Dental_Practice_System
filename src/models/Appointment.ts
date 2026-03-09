@@ -1,15 +1,16 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn } from "typeorm";
 import { Patient } from "./Patient";
 import { Service } from "./Service";
+import { User } from "./User";
 
 @Entity()
 export class Appointment {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @ManyToOne(() => Patient, (patient) => patient.appointments) 
+  @ManyToOne(() => Patient, (patient) => patient.appointments)
   patient !: Patient;
-  
+
 
   @ManyToOne(() => Service, (service) => service.appointments)
   service: Service;
@@ -18,11 +19,17 @@ export class Appointment {
   appointmentDate: Date;
 
   @Column({ default: "Pending" })
-  status: string; 
+  status: string;
+
+  @Column({ nullable: true, type: "timestamp" })
+  checkInTime?: Date;
+
+  @Column({ default: "Scheduled" })
+  checkInStatus: "Scheduled" | "Waiting" | "In-Progress" | "Seen";
 
   @CreateDateColumn()
   createdAt: Date;
-    doctor: any;
-    
+
+  @ManyToOne(() => User, (user) => user.appointments, { nullable: true })
+  doctorUser?: User;
 }
-  

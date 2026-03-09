@@ -16,7 +16,7 @@ export class MedicalFile {
 
   @ManyToOne(() => MedicalRecord, (record) => record.files, { nullable: false })
   medicalRecord: MedicalRecord;
-  @ManyToOne(() => Patient, (patient) => patient.medicalFiles, { nullable: true })
+  @ManyToOne(() => Patient, { nullable: true })
   patient?: Patient;
 
   @CreateDateColumn()

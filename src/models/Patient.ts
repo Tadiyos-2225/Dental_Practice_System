@@ -11,6 +11,7 @@ import { User } from "./User";
 import { Appointment } from "./Appointment";
 import { Payment } from "./Payment";
 import { MedicalRecord } from "./MedicalRecord";
+import { RequestedService } from "./RequestedService";
 
 @Entity()
 export class Patient {
@@ -26,10 +27,10 @@ export class Patient {
   @Column({ type: "enum", enum: ["Male", "Female"], nullable: true })
   gender?: "Male" | "Female";
 
-  @Column({ type: "date", nullable: true })
-  dateOfBirth?: string;
+  @Column({ type: "int", nullable: true })
+  age?: number;
 
-  @Column({ unique: true })
+  @Column()
   phoneNumber: string;
 
   @Column({ unique: true, nullable: true })
@@ -80,10 +81,12 @@ export class Patient {
   @Column("simple-array", { nullable: true })
   documents?: string[];
 
+  @OneToMany(() => RequestedService, (requestedService) => requestedService.patient)
+  services: RequestedService[];
+
   @CreateDateColumn()
   createdAt: Date;
 
   @UpdateDateColumn()
   updatedAt: Date;
-  medicalFiles: any;
 }

@@ -4,10 +4,13 @@ import {
   Column,
   ManyToOne,
   CreateDateColumn,
+  OneToOne,
+  JoinColumn,
 } from "typeorm";
 import { Patient } from "./Patient";
 import { MedicalRecord } from "./MedicalRecord";
 import { User } from "./User";
+import { RequestedService } from "./RequestedService";
 
 @Entity()
 export class LabResult {
@@ -20,7 +23,10 @@ export class LabResult {
   @ManyToOne(() => MedicalRecord, (record) => record.labResults, { onDelete: "CASCADE" })
   medicalRecord!: MedicalRecord;
 
-  // ✅ Lab technician who added this result
+  @OneToOne(() => RequestedService)
+  @JoinColumn()
+  request: RequestedService;
+
   @ManyToOne(() => User, (user) => user.labResults, { eager: true })
   labUser!: User;
 
@@ -35,6 +41,9 @@ export class LabResult {
 
   @Column({ nullable: true })
   fileUrl?: string;
+
+  @Column({ default: false })
+  isViewedByDoctor: boolean;
 
   @CreateDateColumn()
   createdAt!: Date;
