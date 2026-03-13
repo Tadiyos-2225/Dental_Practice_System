@@ -4,7 +4,7 @@ import "../styles/globals.css";
 import SidebarClient from "@/components/SidebarClient";
 import NavbarClient from "@/components/NavbarClient";
 import { ReactNode, useState, useEffect } from "react";
-import { Toaster } from "react-hot-toast";
+import toast, { Toaster } from "react-hot-toast";
 import { usePathname, useRouter } from "next/navigation";
 
 interface RootLayoutProps {
@@ -36,7 +36,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
       try {
         setUser(JSON.parse(storedUser));
       } catch (e) {
-        console.error("Failed to parse user data");
+        toast.error("User session corrupted.");
         router.replace("/login");
       }
     }
@@ -73,8 +73,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
   // Fix: Logic to prevent sidebar from disappearing on base dashboard or authorized routes
   const isAllowed =
     isAuthPage ||
-    pathname === "/" ||
-    (roleName && allowedRoutes[roleName]?.includes(currentModule)) ||
+    (user && (pathname === "/" || allowedRoutes[roleName]?.includes(currentModule))) ||
     currentModule === "unauthorized";
 
   return (

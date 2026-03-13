@@ -53,7 +53,6 @@ export default function UserManagementPage() {
         const data: Role[] = await res.json();
         setRoles(data);
       } catch (err) {
-        console.error("Error fetching roles:", err);
         toast.error("Failed to load roles.");
       }
     };
@@ -63,7 +62,7 @@ export default function UserManagementPage() {
     const storedUser = localStorage.getItem("user");
     if (storedUser) {
       try { setCurrentUser(JSON.parse(storedUser)); }
-      catch (err) { console.error("Failed to parse user", err); }
+      catch (err) { toast.error("User session corrupted."); }
     }
   }, [token]);
 
@@ -85,7 +84,6 @@ export default function UserManagementPage() {
         );
       }
     } catch (error) {
-      console.error(error);
       toast.error("Failed to load users.");
     } finally {
       setLoading(false);
@@ -198,7 +196,7 @@ export default function UserManagementPage() {
 
       setShowUserModal(false);
       fetchUsers();
-    } catch (error: any) { console.error(error); toast.error(error.message || "Something went wrong"); }
+    } catch (error: any) { toast.error(error.message || "Something went wrong"); }
   };
 
   const handleResetPassword = async (userId: string, username: string) => {
@@ -219,7 +217,6 @@ export default function UserManagementPage() {
                   if (!res.ok) throw new Error("Reset failed");
                   toast.success("Password reset to default successfully!");
                 } catch (error) {
-                  console.error(error);
                   toast.error("Password reset failed");
                 }
               }}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import api, { BASE_API_URL, authFetch } from "@/lib/api";
 import {
   Users as UsersIcon,
@@ -61,6 +62,8 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const loadDashboard = async () => {
+      if (!user) return; // Prevent fetching if user is not logged in
+
       try {
         setLoading(true);
 
@@ -115,7 +118,7 @@ export default function DashboardPage() {
         setAppointments(displayAppointments);
 
       } catch (err) {
-        console.error("Dashboard load failed", err);
+        toast.error("Dashboard data failed to sync.");
         setPatientsToday(0);
         setAppointmentsToday(0);
         setDoctorsCount(0);
@@ -167,7 +170,7 @@ export default function DashboardPage() {
 
           <Link
             href="/payments"
-            className="flex items-center gap-2 bg-yellow text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
+            className="flex items-center gap-2 bg-white text-black px-4 py-2 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
           >
             <CreditCard size={18} /> Record Payment
           </Link>
@@ -249,9 +252,9 @@ export default function DashboardPage() {
                 appointments.map((appt: Appointment) => (
                   <tr key={appt.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
                     <td className="p-4 font-semibold text-gray-900">
-                      {appt.patient.firstName} {appt.patient.lastName}
+                      {appt.patient?.firstName} {appt.patient?.lastName}
                     </td>
-                    <td className="p-4 text-gray-600">{appt.service.name}</td>
+                    <td className="p-4 text-gray-600">{appt.service?.name ?? "General Visit"}</td>
                     <td className="p-4 text-gray-500 font-medium">
                       {new Date(appt.appointmentDate).toLocaleTimeString([], {
                         hour: "2-digit",

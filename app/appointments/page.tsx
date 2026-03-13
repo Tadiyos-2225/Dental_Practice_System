@@ -95,7 +95,6 @@ export default function AppointmentsPage() {
       setFiltered(res.data);
       setCurrentPage(1);
     } catch (error) {
-      console.error("Error fetching appointments:", error);
       toast.error("Failed to load appointments");
     }
   }, []);
@@ -117,28 +116,55 @@ export default function AppointmentsPage() {
     if (!newAppointment.patientId || !newAppointment.serviceId || !newAppointment.appointmentDate)
       return toast.error("Please fill all required fields");
 
+    setLoading(true);
     try {
-      await api.post("/appointments", newAppointment);
+      const payload = {
+        patientId: /^\d+$/.test(newAppointment.patientId) ? Number(newAppointment.patientId) : newAppointment.patientId,
+        serviceId: /^\d+$/.test(newAppointment.serviceId) ? Number(newAppointment.serviceId) : newAppointment.serviceId,
+        appointmentDate: new Date(newAppointment.appointmentDate).toISOString(),
+        notes: newAppointment.notes || "",
+      };
+      await api.post("/appointments", payload);
       toast.success("Appointment created successfully!");
       setShowCreateModal(false);
       setNewAppointment({ patientId: "", serviceId: "", appointmentDate: "", notes: "" });
       fetchAppointments();
     } catch (error: any) {
       toast.error(error.response?.data?.message || "Failed to create appointment");
+    } finally {
+      setLoading(false);
     }
   };
 
   // --- Edit Appointment ---
   const handleEditClick = (appointment: Appointment) => {
     setEditingAppointment(appointment);
+    
+    // Format date for datetime-local input (YYYY-MM-DDTHH:mm) in local time
+    let localDateTime = "";
+    try {
+      const date = new Date(appointment.appointmentDate);
+      if (!isNaN(date.getTime())) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        const hours = String(date.getHours()).padStart(2, "0");
+        const minutes = String(date.getMinutes()).padStart(2, "0");
+        localDateTime = `${year}-${month}-${day}T${hours}:${minutes}`;
+      }
+    } catch (err) {
+      console.error("Date parsing error:", err);
+    }
+
+    // Get IDs safely, checking for both .id and ._id if applicable
+    const getID = (obj: any) => obj?.id || obj?._id || "";
+
     setEditAppointmentForm({
-      patientId: appointment.patient.id,
-      serviceId: appointment.service?.id || "",
-      appointmentDate: new Date(appointment.appointmentDate)
-        .toISOString()
-        .slice(0, 16), // format for datetime-local
-      notes: appointment.notes,
-      status: appointment.status,
+      patientId: String(getID(appointment.patient)),
+      serviceId: String(getID(appointment.service)),
+      appointmentDate: localDateTime,
+      notes: appointment.notes || "",
+      status: appointment.status || "Scheduled",
     });
   };
 
@@ -148,7 +174,15 @@ export default function AppointmentsPage() {
 
     setLoading(true);
     try {
-      await api.put(`/appointments/${editingAppointment.id}`, editAppointmentForm);
+      const payload = {
+        patientId: /^\d+$/.test(editAppointmentForm.patientId) ? Number(editAppointmentForm.patientId) : editAppointmentForm.patientId,
+        serviceId: /^\d+$/.test(editAppointmentForm.serviceId) ? Number(editAppointmentForm.serviceId) : editAppointmentForm.serviceId,
+        appointmentDate: new Date(editAppointmentForm.appointmentDate).toISOString(),
+        notes: editAppointmentForm.notes || "",
+        status: editAppointmentForm.status,
+      };
+
+      await api.put(`/appointments/${editingAppointment.id}`, payload);
       toast.success("Appointment updated successfully!");
       setEditingAppointment(null);
       fetchAppointments();
@@ -386,7 +420,7 @@ export default function AppointmentsPage() {
                       </button>
                       <button
                         onClick={() => handleEditClick(a)}
-                        className="text-brand-yellow hover:text-opacity-80 transition-colors p-1"
+                        className="text-brand-black hover:text-opacity-80 transition-colors p-1"
                         title="Edit appointment"
                       >
                         <Edit size={18} />
@@ -466,7 +500,7 @@ export default function AppointmentsPage() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
                 <textarea
-                  value={newAppointment.notes}
+                  value={newAppointment.notes || ""}
                   onChange={(e) => setNewAppointment({ ...newAppointment, notes: e.target.value })}
                   className="border rounded-lg p-2.5 text-sm w-full focus:ring-red/20 focus:border-red outline-none"
                   rows={2}
@@ -586,7 +620,7 @@ export default function AppointmentsPage() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
                 <textarea
-                  value={editAppointmentForm.notes}
+                  value={editAppointmentForm.notes || ""}
                   onChange={(e) =>
                     setEditAppointmentForm({ ...editAppointmentForm, notes: e.target.value })
                   }

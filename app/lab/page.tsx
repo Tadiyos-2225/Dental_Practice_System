@@ -42,7 +42,7 @@ export default function LabPage() {
 
   const [form, setForm] = useState({
     recordId: "", serviceId: "", testName: "",
-    result: "", labName: "Main Diagnostic Lab", file: null as File | null,
+    result: "", labName: "Main Diagnostic Lab", files: [] as File[],
   });
 
   // ── fetch current tab ──────────────
@@ -93,14 +93,14 @@ export default function LabPage() {
       testName: req.baseService?.name || "",
       result: "",
       labName: "Main Diagnostic Lab",
-      file: null,
+      files: [],
     });
   };
 
   // ── submit result ──────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.file) return toast.error("Please attach a lab report file");
+    if (!form.files || form.files.length === 0) return toast.error("Please attach at least one lab report file");
     setSubmitting(true);
     const fd = new FormData();
     fd.append("recordId", form.recordId);
@@ -108,7 +108,7 @@ export default function LabPage() {
     fd.append("testName", form.testName);
     fd.append("result", form.result);
     fd.append("laboratoryName", form.labName);
-    fd.append("file", form.file);
+    form.files.forEach(f => fd.append("files", f));
     try {
       const res = await authFetch(`${BASE_API_URL}/lab`, { method: "POST", body: fd });
       if (!res.ok) throw new Error();
@@ -308,41 +308,117 @@ export default function LabPage() {
       {/* ── View Modal ─────────────────────────────── */}
       {viewModal && (
         <div className="fixed inset-0 bg-black/40 flex justify-center items-center z-50 p-4">
-          <div className="bg-white p-6 rounded-xl w-full max-w-md shadow-2xl relative">
-            <button
-              onClick={() => setViewModal(null)}
-              className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
-            >
-              <X size={20} />
-            </button>
-            <h2 className="text-xl font-bold mb-5 text-dark flex items-center gap-2">
-              <FlaskConical size={20} className="text-red" /> Lab Request Details
-            </h2>
-            <div className="space-y-3 text-sm text-gray-700">
-              <p><strong>Patient:</strong> {viewModal.medicalRecord?.patient?.firstName} {viewModal.medicalRecord?.patient?.lastName}</p>
-              <p><strong>Card #:</strong> {viewModal.medicalRecord?.patient?.cardNumber || "—"}</p>
-              <p><strong>Service:</strong> {viewModal.baseService?.name || "—"}</p>
-              <p><strong>Status:</strong>{" "}
-                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${statusBadge(viewModal.status)}`}>
-                  {viewModal.status}
-                </span>
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl relative overflow-hidden">
+            {/* Modal Header */}
+            <div className="bg-black/85 px-6 py-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <FlaskConical size={18} /> Lab Request Details
+              </h2>
+              <button onClick={() => setViewModal(null)} className="text-white/60 hover:text-white transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Patient info */}
+              <div className="bg-gray-50 rounded-xl p-4 space-y-1.5 text-sm">
+                <p className="font-black text-brand-dark text-base">
+                  {viewModal.medicalRecord?.patient?.firstName} {viewModal.medicalRecord?.patient?.lastName}
+                </p>
+                <p className="text-gray-500 font-mono text-xs">Card #{viewModal.medicalRecord?.patient?.cardNumber || "—"}</p>
+              </div>
+
+              {/* Service + Status row */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Test / Service</p>
+                  <p className="text-sm font-bold text-gray-800">{viewModal.baseService?.name || viewModal.testName || "—"}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Status</p>
+                  <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${statusBadge(viewModal.status)}`}>
+                    {viewModal.status}
+                  </span>
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Billing</p>
+                  <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase ${
+                    viewModal.payment_status === "Paid" ? "bg-green-100 text-green-700" :
+                    viewModal.payment_status === "Partial" ? "bg-yellow-100 text-yellow-700" :
+                    "bg-red-100 text-red-700"
+                  }`}>
+                    {viewModal.payment_status || "Unpaid"}
+                  </span>
+                </div>
+                {viewModal.urgency && (
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Urgency</p>
+                    <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase ${
+                      viewModal.urgency === "Emergency" ? "bg-red-100 text-red-700" :
+                      viewModal.urgency === "Urgent" ? "bg-orange-100 text-orange-700" :
+                      "bg-gray-100 text-gray-600"
+                    }`}>
+                      {viewModal.urgency}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Lab Result section — only when completed */}
+              {viewModal.status === "Completed" && (
+                <div className="border-t border-gray-100 pt-4 space-y-3">
+                  <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest">Lab Result</p>
+
+                  {viewModal.laboratoryName && viewModal.laboratoryName !== "Pending" && (
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Laboratory</p>
+                      <p className="text-sm font-bold text-gray-700">{viewModal.laboratoryName}</p>
+                    </div>
+                  )}
+
+                  {viewModal.result && viewModal.result !== "Pending" && (
+                    <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-4">
+                      <p className="text-[10px] font-black uppercase text-emerald-600 tracking-widest mb-1">Findings</p>
+                      <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">{viewModal.result}</p>
+                    </div>
+                  )}
+
+                  {viewModal.fileUrl && (
+                    <a
+                      href={`${SERVER_URL}${viewModal.fileUrl}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-blue text-white rounded-xl text-xs font-bold hover:bg-opacity-90 transition-all shadow-sm"
+                    >
+                      <Download size={14} /> Download Lab Report
+                    </a>
+                  )}
+
+                  {viewModal.documents && Array.isArray(viewModal.documents) && viewModal.documents.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Attachments ({viewModal.documents.length})</p>
+                      <div className="flex flex-wrap gap-2">
+                        {viewModal.documents.map((doc: any, idx: number) => (
+                          <a
+                            key={idx}
+                            href={`${SERVER_URL}${doc.url}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 px-3 py-2 bg-gray-50 border border-gray-200 text-gray-700 rounded-lg text-[10px] font-bold hover:bg-gray-100 transition-all"
+                          >
+                            <Download size={12} /> {doc.filename || `File ${idx + 1}`}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Record ID */}
+              <p className="text-[10px] text-gray-300 font-mono">
+                Record: {viewModal.medicalRecord?.id || "—"}
               </p>
-              {viewModal.result && (
-                <p><strong>Result:</strong> {viewModal.result}</p>
-              )}
-              {viewModal.laboratoryName && viewModal.laboratoryName !== "Pending" && (
-                <p><strong>Laboratory:</strong> {viewModal.laboratoryName}</p>
-              )}
-              {viewModal.fileUrl && (
-                <a
-                  href={`${SERVER_URL}${viewModal.fileUrl}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 text-red hover:underline font-bold mt-2 transition-all"
-                >
-                  <Download size={16} /> Download Report
-                </a>
-              )}
             </div>
           </div>
         </div>
@@ -406,13 +482,13 @@ export default function LabPage() {
               {/* File upload */}
               <div className="relative border-2 border-dashed border-gray-200 rounded-xl p-6 text-center hover:border-red hover:bg-red/5 transition-all cursor-pointer">
                 <input
-                  type="file" required
+                  type="file" multiple required
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  onChange={e => setForm({ ...form, file: e.target.files?.[0] ?? null })}
+                  onChange={e => setForm({ ...form, files: Array.from(e.target.files ?? []) })}
                 />
                 <UploadCloud className="h-8 w-8 text-gray-400 mx-auto mb-2" />
                 <p className="text-sm font-bold text-gray-500">
-                  {form.file ? form.file.name : "Attach Lab Report (PDF / Image)"}
+                  {form.files.length > 0 ? `${form.files.length} file(s) selected` : "Attach Lab Report(s) (PDF / Image)"}
                 </p>
               </div>
 

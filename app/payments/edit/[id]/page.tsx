@@ -1,6 +1,7 @@
 "use client";
 
 import PaymentForm from "@/components/paymentForm";
+import toast from "react-hot-toast";
 import { BASE_API_URL, authFetch } from "@/lib/api";
 import { notFound, useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -81,7 +82,7 @@ export default function EditPaymentPage() {
         setServicesList(services);
         setPaymentData(payment);
       } catch (error) {
-        console.error("Error loading payment edit data:", error);
+        toast.error("Failed to load payment edit data.");
       } finally {
         setLoading(false);
       }

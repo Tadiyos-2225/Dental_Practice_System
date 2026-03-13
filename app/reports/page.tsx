@@ -1,17 +1,21 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { Eye, Loader2, Filter, Download, X, ChevronLeft, ChevronRight } from "lucide-react";
+import toast from "react-hot-toast";
+import { Eye, Loader2, Filter, Download, X, ChevronLeft, ChevronRight, DollarSign, Users, CalendarDays } from "lucide-react";
 import { BASE_API_URL, authFetch } from "@/lib/api";
 import * as XLSX from "xlsx";
 
 interface Report {
   id: string;
   patientName: string;
+  cardNumber: string;
   serviceName: string;
   serviceCost: number;
   amountPaid: number;
   remainingBalance: number;
+  discount: number;
+  method: string;
   paymentStatus: string;
   createdAt: string;
 }
@@ -25,6 +29,14 @@ export default function ReportsPage() {
   const [endDate, setEndDate] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [serviceFilter, setServiceFilter] = useState<string>("");
+  const [patientQuery, setPatientQuery] = useState<string>("");
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summary, setSummary] = useState<{
+    totals: { totalPaid: number; count: number };
+    daily: { date: string; totalPaid: number; count: number }[];
+    payments: { id: string; patientName: string; serviceName: string; amountPaid: number; method: string; bankName: string | null; createdAt: string }[];
+    meta: { startDate: string; endDate: string };
+  } | null>(null);
 
   /* ---------- PAGINATION ---------- */
   const [currentPage, setCurrentPage] = useState(1);
@@ -55,12 +67,14 @@ export default function ReportsPage() {
           serviceCost: Number(r.serviceCost ?? 0),
           amountPaid: Number(r.amountPaid ?? 0),
           remainingBalance: Number(r.remainingBalance ?? 0),
+          discount: Number(r.discount ?? 0),
+          cardNumber: r.cardNumber || "—",
         }))
         : [];
 
       setReports(parsedReports);
     } catch (error) {
-      console.error("Error fetching reports:", error);
+      toast.error("Failed to fetch reports");
     } finally {
       setLoading(false);
     }
@@ -68,6 +82,23 @@ export default function ReportsPage() {
 
   const formatCurrency = (value: number | undefined) =>
     `Birr ${(value ?? 0).toFixed(2)}`;
+
+  const fetchPaymentSummary = async () => {
+    try {
+      setSummaryLoading(true);
+      const params = new URLSearchParams();
+      if (startDate) params.set("startDate", startDate);
+      if (endDate) params.set("endDate", endDate);
+      if (patientQuery.trim()) params.set("patientName", patientQuery.trim());
+      const res = await authFetch(`${BASE_API_URL}/reports/payments/summary?${params.toString()}`);
+      const data = await res.json();
+      setSummary(data);
+    } catch (e) {
+      setSummary(null);
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
 
   /* ---------- FILTERING ---------- */
   const filteredReports = useMemo(() => {
@@ -99,6 +130,7 @@ export default function ReportsPage() {
       Total: r.serviceCost,
       Paid: r.amountPaid,
       Balance: r.remainingBalance,
+      Discount: r.discount,
       Date: new Date(r.createdAt).toLocaleDateString(),
     }));
 
@@ -170,6 +202,22 @@ export default function ReportsPage() {
               </option>
             ))}
           </select>
+          <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider">
+            <span>Patient:</span>
+            <input
+              type="text"
+              placeholder="Name or card number"
+              value={patientQuery}
+              onChange={(e) => setPatientQuery(e.target.value)}
+              className="bg-gray-50 border-none rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-brand-blue/20 outline-none text-gray-700"
+            />
+          </div>
+          <button
+            onClick={fetchPaymentSummary}
+            className="flex items-center gap-2 bg-brand-blue text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-opacity-90 transition-colors"
+          >
+            <CalendarDays size={16} /> View Daily Payment Summary
+          </button>
         </div>
 
         <div className="flex items-center gap-2 pr-2">
@@ -189,6 +237,81 @@ export default function ReportsPage() {
         </div>
       </div>
 
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-bold flex items-center gap-2 text-brand-dark">
+            <DollarSign className="text-brand-blue" size={20} /> Daily Payment Summary
+          </h2>
+          {summaryLoading && <Loader2 className="animate-spin" size={18} />}
+        </div>
+        {summary && (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+              <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Total Paid</p>
+                <p className="text-xl font-black">{formatCurrency(summary.totals.totalPaid)}</p>
+              </div>
+              <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Payments Count</p>
+                <p className="text-xl font-black">{summary.totals.count}</p>
+              </div>
+              <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">From</p>
+                <p className="text-sm font-black">{new Date(summary.meta.startDate).toLocaleDateString()}</p>
+              </div>
+              <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">To</p>
+                <p className="text-sm font-black">{new Date(summary.meta.endDate).toLocaleDateString()}</p>
+              </div>
+            </div>
+            <div className="overflow-x-auto mb-6">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-black/85 text-white">
+                  <tr>
+                    <th className="p-3 font-bold">Date</th>
+                    <th className="p-3 font-bold">Total Paid</th>
+                    <th className="p-3 font-bold">Count</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {summary.daily.map((d) => (
+                    <tr key={d.date} className="border-b border-gray-50">
+                      <td className="p-3">{new Date(d.date).toLocaleDateString()}</td>
+                      <td className="p-3 font-bold">{formatCurrency(d.totalPaid)}</td>
+                      <td className="p-3">{d.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-black/85 text-white">
+                  <tr>
+                    <th className="p-3 font-bold">Patient</th>
+                    <th className="p-3 font-bold">Service</th>
+                    <th className="p-3 font-bold text-right">Amount Paid</th>
+                    <th className="p-3 font-bold">Method</th>
+                    <th className="p-3 font-bold">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {summary.payments.map((p) => (
+                    <tr key={p.id} className="border-b border-gray-50">
+                      <td className="p-3 font-semibold">{p.patientName}</td>
+                      <td className="p-3">{p.serviceName}</td>
+                      <td className="p-3 text-right font-bold text-brand-green">{formatCurrency(p.amountPaid)}</td>
+                      <td className="p-3">{p.method}{p.bankName ? ` · ${p.bankName}` : ""}</td>
+                      <td className="p-3 text-xs text-gray-500">{new Date(p.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
       {/* Reports Table */}
       {loading ? (
         <div className="flex justify-center py-10">
@@ -201,11 +324,14 @@ export default function ReportsPage() {
               <thead className="bg-black/85 text-white">
                 <tr>
                   <th className="p-4 font-bold tracking-wide">Patient</th>
+                  <th className="p-4 font-bold tracking-wide">Card Number</th>
                   <th className="p-4 font-bold tracking-wide">Service</th>
                   <th className="p-4 font-bold tracking-wide">Payment Status</th>
                   <th className="p-4 font-bold tracking-wide">Total</th>
                   <th className="p-4 font-bold tracking-wide">Paid</th>
-                  <th className="p-4 font-bold tracking-wide">Balance</th>
+                  <th className="p-4 font-bold tracking-wide">Remaining</th>
+                  <th className="p-4 font-bold tracking-wide">Discount</th>
+                  <th className="p-4 font-bold tracking-wide">Method</th>
                   <th className="p-4 font-bold tracking-wide">Date</th>
                   <th className="p-4 font-bold tracking-wide text-center">Action</th>
                 </tr>
@@ -214,6 +340,7 @@ export default function ReportsPage() {
                 {paginatedReports.map((r) => (
                   <tr key={r.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
                     <td className="p-4 font-semibold text-gray-900">{r.patientName}</td>
+                    <td className="p-4 font-semibold text-gray-900">{r.cardNumber}</td>
                     <td className="p-4 text-gray-600">{r.serviceName}</td>
                     <td className="p-4">
                       <span className={`px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${r.paymentStatus === "Paid" ? "bg-green-50 text-brand-green" :
@@ -231,6 +358,12 @@ export default function ReportsPage() {
                     </td>
                     <td className="p-4 font-bold text-brand-red">
                       {formatCurrency(r.remainingBalance)}
+                    </td>
+                    <td className="p-4 font-bold text-blue-600">
+                      {formatCurrency(r.discount)}
+                    </td>
+                    <td className="p-4 text-gray-600">
+                      {r.method || "—"}
                     </td>
                     <td className="p-4 text-gray-500 text-xs">
                       {new Date(r.createdAt).toLocaleDateString()}
@@ -280,9 +413,15 @@ export default function ReportsPage() {
                   <ChevronLeft size={16} />
                 </button>
 
-                {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
-                  const page = i + 1;
-                  return (
+                {(() => {
+                  const maxVisible = 5;
+                  let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+                  let endPage = startPage + maxVisible - 1;
+                  if (endPage > totalPages) {
+                    endPage = totalPages;
+                    startPage = Math.max(1, endPage - maxVisible + 1);
+                  }
+                  return Array.from({ length: endPage - startPage + 1 }, (_, i) => startPage + i).map(page => (
                     <button
                       key={page}
                       onClick={() => setCurrentPage(page)}
@@ -293,8 +432,8 @@ export default function ReportsPage() {
                     >
                       {page}
                     </button>
-                  );
-                })}
+                  ));
+                })()}
 
                 <button
                   onClick={() =>
@@ -345,6 +484,10 @@ export default function ReportsPage() {
                   <span className="text-gray-500 font-medium">Balance Due:</span>
                   <span className="font-bold text-red">{formatCurrency(selectedReport.remainingBalance)}</span>
                 </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500 font-medium">Discount Applied:</span>
+                  <span className="font-bold text-blue-600">{formatCurrency(selectedReport.discount)}</span>
+                </div>
                 <div className="flex justify-between pt-2">
                   <span className="text-gray-500 font-medium">Payment Status:</span>
                   <span className={`px-3 py-0.5 rounded-full text-[10px] font-bold uppercase ${selectedReport.paymentStatus === "Paid" ? "bg-green-50 text-green" :
@@ -352,6 +495,10 @@ export default function ReportsPage() {
                     }`}>
                     {selectedReport.paymentStatus}
                   </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500 font-medium">Payment Method:</span>
+                  <span className="font-bold text-gray-900">{selectedReport.method || "—"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500 font-medium">Report Date:</span>

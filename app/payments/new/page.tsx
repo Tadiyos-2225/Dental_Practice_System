@@ -64,7 +64,6 @@ export default function PaymentPage() {
         setCurrentPage(1);
       }
     } catch (error) {
-      console.error("Error fetching payments:", error);
       toast.error("Failed to fetch payments.");
     }
   }, []);
@@ -83,7 +82,6 @@ export default function PaymentPage() {
       setPayments(sanitized);
       setCurrentPage(1);
     } catch (error) {
-      console.error("Search failed:", error);
       toast.error("Failed to search payments.");
     }
   };
@@ -102,7 +100,6 @@ export default function PaymentPage() {
       setPayments(sanitized);
       setCurrentPage(1);
     } catch (error) {
-      console.error("Filter failed:", error);
       toast.error("Failed to filter payments.");
     }
   };

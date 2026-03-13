@@ -8,92 +8,169 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 
 import {
-  Download,
-  Printer,
-  Calendar,
-  FileText,
-  AlertCircle,
-  Loader2,
-  ChevronLeft,
-  DollarSign,
-  Activity,
-  Stethoscope,
-  ClipboardList,
-  ArrowUpRight,
-  History,
-  CreditCard,
-  User,
-  Scale,
-  Image as ImageIcon,
-  ExternalLink
+  Download, Printer, FileText, AlertCircle, Loader2, ChevronLeft,
+  Activity, ClipboardList, History, CreditCard, User, Scale, ExternalLink,
+  Edit, Calendar, Plus, ChevronDown, ChevronUp, Phone, Mail, MapPin,
+  Heart, Pill, Thermometer, Wind, Eye, CheckCircle2, XCircle,
+  Banknote, BadgeCheck, Image as ImageIcon, Stethoscope,
+  Clock, FlaskConical, ArrowRight, RefreshCw, FilePlus, UserCog,
 } from "lucide-react";
 
-/* ---------------- BRAND COLORS ---------------- */
-const COLORS = {
-  primary: "#36475B", // Deep Slate Blue
-  accent: "#DE183A",  // Clinical Red
+/* ================================================================== */
+/*  BRAND TOKENS                                                        */
+/* ================================================================== */
+
+const C = {
+  primary: "#111827",
+  accent: "#374151",
+  emerald: "#4B5563",
+  amber: "#6B7280",
+  bg: "#FBFBFB",
   white: "#FFFFFF",
-  bg: "#F4F7F9",
 };
 
-/* ---------------- TYPES ---------------- */
+/* ================================================================== */
+/*  TYPE INTERFACES                                                     */
+/* ================================================================== */
+
+interface VitalSigns {
+  bp?: string; pulse?: string; temp?: string; rr?: string;
+  spo2?: string; weight?: string; height?: string; bmi?: string;
+}
 interface Medication { drug: string; dosage: string; }
-interface VitalSigns { bp?: string; pulse?: string; temp?: string; spo2?: string; }
 interface Procedure { name: string; cost?: number; notes?: string; }
+interface TreatmentPlanItem { plannedProcedure: string; estimatedCost?: number; priority?: "Low" | "Medium" | "High"; }
 interface Attachment { filename: string; url: string; }
-interface MedicalRecord { 
-  id: string; 
-  description?: string; 
-  chiefComplaint?: string; 
-  intraOralExamination?: string; 
-  medications?: Medication[]; 
-  vitalSigns?: VitalSigns; 
-  procedures?: Procedure[]; 
-  documents?: Attachment[]; // Attached images/files
-  createdAt: string; 
-  doctor?: { username?: string }; 
+interface RequestedService {
+  id: number; payment_status: string; status: string;
+  paid_balance: number; due_balance: number; discount: number;
+  baseService?: { name?: string; price?: number };
 }
-interface Payment { 
-  id: string; 
-  amountPaid: number | string; 
-  serviceCost: number | string; 
-  remainingBalance: number | string; 
-  method: string; 
-  bankName?: string; 
-  createdAt: string; 
+interface MedicalRecord {
+  id: string;
+  chiefComplaint?: string; description?: string;
+  historyOfPresentIllness?: string; pastMedicalHistory?: string;
+  pastDentalHistory?: string; extraOralExamination?: string;
+  intraOralExamination?: string; prescribedMedicine?: string; dosage?: string;
+  medications?: Medication[]; vitalSigns?: VitalSigns;
+  procedures?: Procedure[]; treatmentPlan?: TreatmentPlanItem[];
+  services?: RequestedService[];
+  documents?: Attachment[]; files?: Attachment[];
+  fileUrl?: string;
+  toothData?: Record<string, any>;
+  createdAt: string;
+  doctor?: { username?: string };
 }
-interface Patient { 
-  id: string; 
-  firstName?: string; 
-  lastName?: string; 
-  phoneNumber?: string; 
-  age?: number; 
-  cardNumber?: string; 
-  city?: string; 
-  medicalHistory?: string; 
-  dentalHistory?: string; 
-  allergies?: string[] | string; 
-  assignedDoctor?: { username?: string }; 
-  payments?: Payment[]; 
+interface LabResult {
+  id: number;
+  testName: string;
+  result?: string;
+  laboratoryName?: string;
+  fileUrl?: string;
+  documents?: { filename: string; url: string }[];
+  isViewedByDoctor: boolean;
+  createdAt: string;
+  labUser?: { id?: string; username?: string };
+  medicalRecord?: { id: string };
+  request?: { id: number; status?: string; baseService?: { name?: string; serviceType?: string } };
+}
+interface Payment {
+  id: string; amountPaid: number | string; serviceCost: number | string;
+  remainingBalance: number | string; method: string; bankName?: string;
+  createdAt: string;
+  requestedService?: { baseService?: { name?: string } };
+}
+interface Appointment {
+  id: number; appointmentDate: string; status: string;
+  checkInStatus: string; createdAt: string;
+}
+interface PatientIntake {
+  preferredName?: string; maritalStatus?: string; reasonForVisit?: string;
+  homePhone?: string; workPhone?: string; cellPhone?: string;
+  referredBy?: string; preferredContact?: string; consentPromotions?: boolean;
+  everBeenHospitalized?: boolean; hospitalizationReason?: string; hospitalizationYear?: string;
+  currentMedications?: string; useTobacco?: boolean;
+  anyAllergies?: boolean; allergyDetails?: string;
+  anemiaOrBleedAbnormally?: boolean; isPregnant?: boolean;
+  otherMedicalProblems?: boolean; otherMedicalProblemDetails?: string;
+  // Diseases
+  highBloodPressure?: boolean; asthma?: boolean; cancer?: boolean;
+  diabetes?: boolean; epilepsy?: boolean; gastrointestinalDisease?: boolean;
+  heartMurmur?: boolean; heartProblems?: boolean; hepatitisA_B_C?: boolean;
+  aids_hiv?: boolean; jaundice?: boolean; kidneyDisease?: boolean;
+  mentalIllness?: boolean; rheumaticFever?: boolean; stroke?: boolean;
+  tuberculosis?: boolean; thyroidDisease?: boolean; ulcers?: boolean;
+  medicalNotes?: string;
+  // Dental
+  difficultiesPastTreatment?: boolean; anxietyScale?: number;
+  lastDentalVisit?: string; lastVisitTreatment?: string;
+  painSensitivity?: boolean; jawJointProblems?: boolean;
+  bleedingGums?: boolean; badBreath?: boolean; headaches?: boolean;
+  grindTeeth?: boolean; happyWithSmile?: boolean; smileRating?: number;
+}
+interface Patient {
+  id: string; firstName?: string; lastName?: string;
+  gender?: string; age?: number; email?: string; phoneNumber?: string;
+  cardNumber?: string; city?: string; subcity?: string; houseNumber?: string;
+  status?: string; serviceEndDate?: string;
+  medicalHistory?: string; dentalHistory?: string;
+  allergies?: string[] | string;
+  documents?: string[];
+  assignedDoctor?: { id?: string; username?: string };
+  payments?: Payment[];
+  appointments?: Appointment[];
 }
 
-/* ---------------- HELPERS ---------------- */
-const formatDate = (date?: string) => 
-  date ? new Date(date).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "N/A";
+/* ================================================================== */
+/*  HELPERS                                                             */
+/* ================================================================== */
 
-const parseNum = (val: any): number => { 
-  const n = parseFloat(val); 
-  return isNaN(n) ? 0 : n; 
-};
+const fmt = (d?: string) =>
+  d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "N/A";
 
-// Helper to format the image/file URL correctly
-const getFullUrl = (url: string) => {
-  if (url.startsWith('http')) return url;
-  // Assumes the backend stores relative paths like /uploads/image.jpg
+const fmtDateTime = (d?: string) =>
+  d ? new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "N/A";
+
+const num = (v: any) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+
+const fullUrl = (url: string) => {
+  if (url.startsWith("http")) return url;
   return `${BASE_API_URL.replace("/api", "")}${url}`;
 };
 
-/* ---------------- MAIN PAGE ---------------- */
+const isImage = (filename: string) =>
+  /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(filename);
+
+const DISEASE_LABELS: Record<string, string> = {
+  highBloodPressure: "High Blood Pressure", asthma: "Asthma", cancer: "Cancer",
+  diabetes: "Diabetes", epilepsy: "Epilepsy", gastrointestinalDisease: "Gastrointestinal",
+  heartMurmur: "Heart Murmur", heartProblems: "Heart Problems", hepatitisA_B_C: "Hepatitis A/B/C",
+  aids_hiv: "HIV/AIDS", jaundice: "Jaundice", kidneyDisease: "Kidney Disease",
+  mentalIllness: "Mental Illness", rheumaticFever: "Rheumatic Fever", stroke: "Stroke",
+  tuberculosis: "Tuberculosis", thyroidDisease: "Thyroid Disease", ulcers: "Ulcers",
+};
+
+const DENTAL_LABELS: Record<string, string> = {
+  painSensitivity: "Pain/Sensitivity", jawJointProblems: "Jaw Joint", bleedingGums: "Bleeding Gums",
+  badBreath: "Bad Breath", headaches: "Headaches", grindTeeth: "Grinds Teeth",
+  happyWithSmile: "Happy with Smile", difficultiesPastTreatment: "Difficult Past Treatment",
+};
+
+const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
+  Active: { bg: "#111827", text: "#FFFFFF" },
+  Inactive: { bg: "#F3F4F6", text: "#6B7280" },
+  Pending: { bg: "#F9FAFB", text: "#4B5563" },
+  Completed: { bg: "#111827", text: "#FFFFFF" },
+  Cancelled: { bg: "#F3F4F6", text: "#9CA3AF" },
+  InProgress: { bg: "#000000", text: "#FFFFFF" },
+  Paid: { bg: "#111827", text: "#FFFFFF" },
+  Partial: { bg: "#F3F4F6", text: "#4B5563" },
+};
+
+/* ================================================================== */
+/*  MAIN PAGE                                                           */
+/* ================================================================== */
+
 export default function PatientViewPage() {
   const params = useParams();
   const router = useRouter();
@@ -102,28 +179,91 @@ export default function PatientViewPage() {
 
   const [patient, setPatient] = useState<Patient | null>(null);
   const [records, setRecords] = useState<MedicalRecord[]>([]);
+  const [intake, setIntake] = useState<PatientIntake | null>(null);
+  const [labResults, setLabResults] = useState<LabResult[]>([]);
   const [loading, setLoading] = useState(true);
+  const [renewLoading, setRenewLoading] = useState(false);
+  const [showIntake, setShowIntake] = useState(false);
 
+  // Reassign & Waiting Room state
+  const [doctors, setDoctors] = useState<any[]>([]);
+  const [showReassignModal, setShowReassignModal] = useState(false);
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
+  const [isReassigning, setIsReassigning] = useState(false);
+  const [isSendingToWaiting, setIsSendingToWaiting] = useState(false);
+
+  /* ── Data Fetch ── */
   useEffect(() => {
-    const fetchData = async () => {
+    if (!patientId) return;
+    const go = async () => {
       try {
-        const [pRes, rRes] = await Promise.all([
+        const [pRes, rRes, iRes, lRes] = await Promise.all([
           authFetch(`${BASE_API_URL}/patients/${patientId}`),
           authFetch(`${BASE_API_URL}/record/patient/${patientId}`),
+          authFetch(`${BASE_API_URL}/intake/patient/${patientId}`),
+          authFetch(`${BASE_API_URL}/lab/patient/${patientId}`),
         ]);
+
         if (!pRes.ok) throw new Error("Patient not found");
         setPatient(await pRes.json());
+
         if (rRes.ok) {
-          const rData = await rRes.json();
-          setRecords(Array.isArray(rData) ? rData : rData.records || []);
+          const rd = await rRes.json();
+          setRecords(Array.isArray(rd) ? rd : rd.records || []);
         }
-      } catch (err: any) { 
-        toast.error(err.message); 
-      } finally { 
-        setLoading(false); 
+
+        if (iRes.ok) setIntake(await iRes.json());
+
+        if (lRes.ok) {
+          const ld = await lRes.json();
+          setLabResults(Array.isArray(ld) ? ld : []);
+        }
+
+      } catch (e: any) {
+        toast.error(e.message || "Failed to load patient");
+      } finally {
+        setLoading(false);
       }
     };
-    if (patientId) fetchData();
+    go();
+  }, [patientId]);
+
+  /* ── Renew Service ── */
+  const handleRenew = useCallback(() => {
+    toast((t) => (
+      <div className="flex flex-col gap-3">
+        <p className="font-bold text-gray-800">Renew Service?</p>
+        <p className="text-xs text-gray-500">Extend patient's service for 15 days?</p>
+        <div className="flex justify-end gap-2 mt-2">
+          <button
+            onClick={() => toast.dismiss(t.id)}
+            className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 transition-all"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={async () => {
+              toast.dismiss(t.id);
+              setRenewLoading(true);
+              try {
+                const res = await authFetch(`${BASE_API_URL}/patients/${patientId}/renew`, { method: "PUT" });
+                if (!res.ok) throw new Error("Renewal failed");
+                const data = await res.json();
+                setPatient(prev => prev ? { ...prev, serviceEndDate: data.patient?.serviceEndDate } : prev);
+                toast.success("Service renewed for 15 days");
+              } catch {
+                toast.error("Failed to renew patient service");
+              } finally {
+                setRenewLoading(false);
+              }
+            }}
+            className="px-4 py-1.5 bg-gray-900 text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-lg shadow-black/10 hover:bg-black transition-all"
+          >
+            Confirm
+          </button>
+        </div>
+      </div>
+    ), { duration: 6000 });
   }, [patientId]);
 
   const handlePrint = useCallback(() => window.print(), []);
@@ -133,257 +273,1015 @@ export default function PatientViewPage() {
     const canvas = await html2canvas(pageRef.current, { scale: 2, useCORS: true });
     const img = canvas.toDataURL("image/png");
     const pdf = new jsPDF("p", "mm", "a4");
-    const width = pdf.internal.pageSize.getWidth();
-    const height = (canvas.height * width) / canvas.width;
-    pdf.addImage(img, "PNG", 0, 0, width, height);
-    pdf.save(`Patient_Report_${patient?.cardNumber}.pdf`);
+    const w = pdf.internal.pageSize.getWidth();
+    pdf.addImage(img, "PNG", 0, 0, w, (canvas.height * w) / canvas.width);
+    pdf.save(`Patient_${patient?.cardNumber || patient?.id}.pdf`);
   }, [patient]);
 
+  /* ── Reassign Doctor ── */
+  const fetchDoctors = useCallback(async () => {
+    try {
+      const res = await authFetch(`${BASE_API_URL}/users/doctors`);
+      if (res.ok) setDoctors(await res.json());
+    } catch (e) {
+      toast.error("Failed to load doctors");
+    }
+  }, []);
+
+  const handleReassign = async () => {
+    if (!selectedDoctorId) return toast.error("Please select a doctor");
+    setIsReassigning(true);
+    try {
+      const res = await authFetch(`${BASE_API_URL}/patients/transfer/${patientId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assignedDoctorId: selectedDoctorId }),
+      });
+      if (!res.ok) throw new Error("Reassignment failed");
+      const data = await res.json();
+      setPatient(prev => prev ? { ...prev, assignedDoctor: data.doctor } : prev);
+      toast.success("Doctor reassigned successfully");
+      setShowReassignModal(false);
+    } catch {
+      toast.error("Failed to reassign doctor");
+    } finally {
+      setIsReassigning(false);
+    }
+  };
+
+  /* ── Send to Waiting Room ── */
+  const handleSendToWaiting = async () => {
+    setIsSendingToWaiting(true);
+    try {
+      const today = new Date().toISOString().split('T')[0];
+      const resAppt = await authFetch(`${BASE_API_URL}/appointments/patient/${patientId}`);
+      const appointments: Appointment[] = resAppt.ok ? await resAppt.json() : [];
+
+      const todayAppt = appointments.find(a =>
+        a.appointmentDate.startsWith(today) &&
+        ["Pending", "Scheduled"].includes(a.status)
+      );
+
+      if (todayAppt) {
+        const res = await authFetch(`${BASE_API_URL}/appointments/${todayAppt.id}/check-in`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "Waiting" }),
+        });
+        if (!res.ok) throw new Error("Check-in failed");
+        toast.success("Patient sent to waiting room");
+      } else {
+        const res = await authFetch(`${BASE_API_URL}/appointments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            patientId,
+            appointmentDate: new Date().toISOString(),
+            status: "Pending",
+            checkInStatus: "Waiting",
+            notes: "Walk-in from profile page",
+          }),
+        });
+        if (!res.ok) throw new Error("Creation failed");
+        toast.success("Patient sent to waiting room (created walk-in)");
+      }
+
+      const updatedRes = await authFetch(`${BASE_API_URL}/patients/${patientId}`);
+      if (updatedRes.ok) setPatient(await updatedRes.json());
+    } catch (e: any) {
+      toast.error(e.message || "Failed to send to waiting room");
+    } finally {
+      setIsSendingToWaiting(false);
+    }
+  };
+
+  /* ── Loading / Error ── */
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-white">
-      <Loader2 className="w-10 h-10 animate-spin" style={{ color: COLORS.accent }} />
+      <Loader2 className="w-10 h-10 animate-spin" style={{ color: C.accent }} />
+    </div>
+  );
+  if (!patient) return (
+    <div className="min-h-screen flex items-center justify-center">
+      <p className="text-slate-500 font-bold">Patient not found.</p>
     </div>
   );
 
-  if (!patient) return null;
+  const activeDiseases = Object.keys(DISEASE_LABELS).filter(k => (intake as any)?.[k]);
+  const activeDental = Object.keys(DENTAL_LABELS).filter(k => (intake as any)?.[k]);
+  const totalPaid = patient.payments?.reduce((s, p) => s + num(p.amountPaid), 0) || 0;
+  const totalCost = patient.payments?.reduce((s, p) => s + num(p.serviceCost), 0) || 0;
+  const balance = totalCost - totalPaid;
 
   return (
-    <div className="min-h-screen p-4 md:p-8 print:p-0" style={{ backgroundColor: COLORS.bg }}>
-      
-      <style jsx global>{`
+    <div className="min-h-screen pb-16" style={{ backgroundColor: C.bg }}>
+
+      {/* Fix styled-jsx: use standard style tag for print */}
+      <style>{`
         @media print {
           @page { size: A4; margin: 10mm; }
           body { background: white !important; -webkit-print-color-adjust: exact; }
           .no-print { display: none !important; }
-          .record-card { page-break-inside: avoid; border: 1px solid #eee !important; margin-bottom: 12px; }
+          .record-card { page-break-inside: avoid; }
         }
       `}</style>
 
-      <div className="w-full mx-auto space-y-6">
-        
-        {/* ACTION HEADER */}
-        <div className="flex justify-between items-center no-print px-2">
-          <div className="flex items-center gap-4">
-            <button onClick={() => router.back()} className="p-3 bg-white border border-slate-200 rounded-2xl shadow-sm hover:bg-slate-50">
-              <ChevronLeft size={20} style={{ color: COLORS.primary }} />
-            </button>
-            <div>
-              <h1 className="text-2xl font-black uppercase tracking-tight" style={{ color: COLORS.primary }}>
-                {patient.firstName} {patient.lastName}
-              </h1>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Scale size={10} /> Full Access Medical Record
-              </p>
-            </div>
-          </div>
-          <div className="flex gap-3">
-            <button onClick={handlePrint} className="px-6 py-3 bg-white border border-slate-200 rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm transition-all" style={{ color: COLORS.primary }}>
-              <Printer size={16} /> Print
-            </button>
-            <button onClick={exportPDF} className="px-6 py-3 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow-md transition-all" style={{ backgroundColor: COLORS.accent }}>
-              <Download size={16} /> Export PDF
-            </button>
+      {/* ── STICKY HEADER ──────────────────────────────────────── */}
+      <div className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-100 px-6 py-4 flex justify-between items-center shadow-sm">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => router.back()}
+            className="p-2.5 bg-white border border-slate-200 rounded-xl shadow-sm hover:bg-slate-50 transition-colors"
+          >
+            <ChevronLeft size={20} style={{ color: C.primary }} />
+          </button>
+          <div>
+            <h1 className="text-xl font-black uppercase tracking-tight" style={{ color: C.primary }}>
+              {patient.firstName} {patient.lastName}
+            </h1>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+              <Scale size={10} /> Medical Record — Card #{patient.cardNumber || "N/A"}
+            </p>
           </div>
         </div>
 
-        <div ref={pageRef} className="space-y-6">
-          
-          {/* TOP SUMMARY & PAYMENTS */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            
-            <div className="xl:col-span-8 bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex items-center gap-3 mb-6 border-b pb-4 border-slate-50">
-                  <User size={18} style={{ color: COLORS.accent }} />
-                  <h2 className="text-xs font-black uppercase tracking-[0.2em]" style={{ color: COLORS.primary }}>Profile Overview</h2>
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8">
-                  <InfoItem label="Card ID" value={patient.cardNumber} />
-                  <InfoItem label="Age" value={`${patient.age}Y`} />
-                  <InfoItem label="Phone" value={patient.phoneNumber} />
-                  <InfoItem label="City" value={patient.city} />
-                  <InfoItem label="Doctor" value={patient.assignedDoctor?.username || "—"} />
-                </div>
+        {/* Quick Actions */}
+        <div className="flex flex-wrap gap-2">
+          <ActionBtn
+            label="Edit"
+            icon={<Edit size={14} />}
+            onClick={() => router.push(`/patients/edit/${patientId}`)}
+            bg={C.primary}
+          />
+
+
+          <ActionBtn label="Print" icon={<Printer size={14} />} onClick={handlePrint} bg="#374151" />
+
+          <ActionBtn
+            label="Reassign"
+            icon={<UserCog size={14} />}
+            onClick={() => {
+              fetchDoctors();
+              setSelectedDoctorId(patient.assignedDoctor?.id || "");
+              setShowReassignModal(true);
+            }}
+            bg="#4B5563"
+          />
+
+          <ActionBtn
+            label={isSendingToWaiting ? "..." : "Wait Room"}
+            icon={isSendingToWaiting ? <Loader2 size={14} className="animate-spin" /> : <Clock size={14} />}
+            onClick={handleSendToWaiting}
+            bg="#111827"
+            disabled={isSendingToWaiting}
+          />
+        </div>
+      </div>
+
+      {/* ── MAIN CONTENT ───────────────────────────────────────── */}
+      <div ref={pageRef} className="max-w-[1600px] mx-auto px-6 py-8 space-y-8">
+
+        {/* ── ROW 1: Profile + Financials ── */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+
+          {/* Profile Card */}
+          <div className="xl:col-span-8 bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden">
+            <SectionHeader icon={<User size={16} />} title="Patient Profile" color={C.primary} />
+            <div className="p-8 space-y-8">
+
+              {/* Identity grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
+                <InfoItem label="Card ID" value={patient.cardNumber} />
+                <InfoItem label="Age" value={patient.age ? `${patient.age} yrs` : undefined} />
+                <InfoItem label="Gender" value={patient.gender} />
+                <InfoItem label="Status" value={
+                  <StatusPill status={patient.status || "Inactive"} />
+                } />
+                <InfoItem label="Phone" value={patient.phoneNumber} icon={<Phone size={11} />} />
+                <InfoItem label="Email" value={patient.email} icon={<Mail size={11} />} />
+                <InfoItem label="City" value={patient.city} icon={<MapPin size={11} />} />
+                <InfoItem label="Subcity" value={patient.subcity} />
+                <InfoItem label="House No." value={patient.houseNumber} />
+                <InfoItem label="Doctor" value={patient.assignedDoctor?.username ? `Dr. ${patient.assignedDoctor.username}` : undefined} />
+                <InfoItem label="Active Till" value={patient.serviceEndDate ? fmt(patient.serviceEndDate) : undefined} />
               </div>
 
-              <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="p-5 rounded-2xl border border-red-100" style={{ backgroundColor: `${COLORS.accent}05` }}>
-                  <p className="text-[10px] font-black uppercase text-red-500 mb-2 flex items-center gap-2"><AlertCircle size={14}/> Allergies & Warnings</p>
-                  <p className="text-sm font-bold" style={{ color: COLORS.primary }}>
-                    {Array.isArray(patient.allergies) ? patient.allergies.join(", ") : (patient.allergies || "None")}
+              {/* Clinical summary */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-50">
+                <ClinicalBox
+                  label="Allergies & Warnings"
+                  value={Array.isArray(patient.allergies) ? patient.allergies.join(", ") : patient.allergies}
+                  color={C.accent}
+                  icon={<AlertCircle size={13} />}
+                />
+                <ClinicalBox
+                  label="Medical History"
+                  value={patient.medicalHistory}
+                  color={C.primary}
+                  icon={<Activity size={13} />}
+                />
+                <ClinicalBox
+                  label="Dental History"
+                  value={patient.dentalHistory}
+                  color={C.primary}
+                  icon={<Stethoscope size={13} />}
+                />
+              </div>
+
+              {/* Registration documents */}
+              {patient.documents && patient.documents.length > 0 && (
+                <div className="pt-4 border-t border-slate-50">
+                  <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">
+                    Registration Files ({patient.documents.length})
                   </p>
+                  <div className="flex flex-wrap gap-2">
+                    {patient.documents.map((doc, i) => (
+                      <a
+                        key={i}
+                        href={fullUrl(doc)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-600 hover:bg-red-50 hover:border-red-200 transition-all"
+                      >
+                        <FileText size={12} style={{ color: C.accent }} />
+                        {doc.split("/").pop() || `File ${i + 1}`}
+                        <ExternalLink size={10} />
+                      </a>
+                    ))}
+                  </div>
                 </div>
-                <div className="p-5 rounded-2xl border border-slate-100 bg-slate-50/50">
-                  <p className="text-[10px] font-black uppercase text-slate-400 mb-2 flex items-center gap-2"><Activity size={14}/> Dental History</p>
-                  <p className="text-sm font-bold text-slate-600">{patient.dentalHistory || "No previous history."}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* PAYMENT BOX */}
-            <div className="xl:col-span-4 bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden flex flex-col">
-              <div className="p-6 flex items-center justify-between text-white" style={{ backgroundColor: COLORS.primary }}>
-                <h2 className="text-xs font-black uppercase tracking-widest">Financials</h2>
-                <CreditCard size={18} className="opacity-50" />
-              </div>
-              <div className="p-8 flex-1 space-y-6">
-                {(() => {
-                  const totalPaid = patient.payments?.reduce((s, p) => s + parseNum(p.amountPaid), 0) || 0;
-                  const totalCost = patient.payments?.reduce((s, p) => s + parseNum(p.serviceCost), 0) || 0;
-                  const balance = totalCost - totalPaid;
-                  return (
-                    <>
-                      <div className="flex justify-between">
-                        <div>
-                          <p className="text-[10px] font-black text-slate-400 uppercase">Settled</p>
-                          <p className="text-xl font-black text-emerald-600">ETB {totalPaid.toLocaleString()}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-[10px] font-black text-slate-400 uppercase">Outstanding</p>
-                          <p className="text-xl font-black" style={{ color: balance > 0 ? COLORS.accent : COLORS.primary }}>ETB {balance.toLocaleString()}</p>
-                        </div>
-                      </div>
-                      <div className="space-y-3 pt-4 border-t border-slate-50">
-                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2"><History size={12}/> Recent Ledger</p>
-                         {patient.payments?.slice(-3).reverse().map((p, i) => (
-                           <div key={i} className="flex justify-between text-[11px] font-bold border-b border-slate-50 pb-2 last:border-0">
-                             <span className="text-slate-400">{formatDate(p.createdAt)}</span>
-                             <span className="text-emerald-600">+{parseNum(p.amountPaid).toLocaleString()}</span>
-                           </div>
-                         ))}
-                      </div>
-                    </>
-                  );
-                })()}
-              </div>
+              )}
             </div>
           </div>
 
-          {/* CLINICAL RECORDS & IMAGE LISTING */}
-          <div className="space-y-4">
-            <h2 className="text-sm font-black uppercase tracking-[0.4em] flex items-center gap-3 pt-6" style={{ color: COLORS.primary }}>
-              <ClipboardList size={20} style={{ color: COLORS.accent }} /> Visit History & Diagnostic Assets
-            </h2>
-            
-            {records.map((record) => (
-              <div key={record.id} className="record-card bg-white rounded-[32px] border border-slate-100 overflow-hidden shadow-sm">
-                <div className="px-8 py-4 flex justify-between items-center bg-slate-50/80 border-b border-slate-100">
-                  <span className="text-[10px] font-black uppercase text-white px-3 py-1 rounded-lg" style={{ backgroundColor: COLORS.primary }}>
-                    Date: {formatDate(record.createdAt)}
-                  </span>
-                  <span className="text-[10px] font-black text-slate-400 uppercase italic">Physician: Dr. {record.doctor?.username || "Admin"}</span>
-                </div>
-                
-                <div className="p-8 space-y-8">
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-                    <div className="lg:col-span-7 space-y-6">
-                      <RecordText label="Chief Complaint" content={record.chiefComplaint} isBold />
-                      <RecordText label="Observations" content={record.description} />
-                      <div className="flex gap-4 pt-2">
-                        {record.vitalSigns && (
-                          <>
-                            <Vitals label="BP" val={record.vitalSigns.bp} />
-                            <Vitals label="Pulse" val={record.vitalSigns.pulse} />
-                          </>
+          {/* Financials Card */}
+          <div className="xl:col-span-4 bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden flex flex-col">
+            <SectionHeader icon={<CreditCard size={16} />} title="Financials" color={C.primary} dark />
+            <div className="p-8 flex-1 space-y-6">
+              {/* Totals */}
+              <div className="grid grid-cols-3 gap-4">
+                <FinancialStat label="Total Cost" value={totalCost} color="#64748B" />
+                <FinancialStat label="Paid" value={totalPaid} color={C.emerald} />
+                <FinancialStat label="Outstanding" value={balance} color={balance > 0 ? C.accent : C.emerald} />
+              </div>
+
+              {/* Payment ledger */}
+              {(patient.payments?.length ?? 0) > 0 ? (
+                <div className="space-y-2 pt-4 border-t border-slate-50">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                    <History size={11} /> Payment Ledger
+                  </p>
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {patient.payments!.slice().reverse().map((p, i) => (
+                      <div key={i} className="bg-slate-50 rounded-2xl px-4 py-3 space-y-1">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[11px] font-black text-slate-700 truncate max-w-[60%]">
+                            {p.requestedService?.baseService?.name || "Service"}
+                          </span>
+                          <span className="text-[11px] font-black text-gray-900">
+                            +ETB {num(p.amountPaid).toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                            <Banknote size={10} /> {p.method}{p.bankName ? ` · ${p.bankName}` : ""}
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400">{fmt(p.createdAt)}</span>
+                        </div>
+                        {num(p.remainingBalance) > 0 && (
+                          <p className="text-[10px] font-bold text-amber-500">
+                            Balance: ETB {num(p.remainingBalance).toLocaleString()}
+                          </p>
                         )}
                       </div>
-                    </div>
-
-                    <div className="lg:col-span-5">
-                      <div className="p-6 rounded-2xl border border-slate-100 bg-[#F9FAFB]">
-                        <p className="text-[10px] font-black text-slate-400 uppercase mb-4 border-b pb-2">Treatment Plan</p>
-                        {record.procedures?.map((p, i) => (
-                          <div key={i} className="flex justify-between text-xs font-bold mb-2">
-                            <span className="text-slate-600">{p.name}</span>
-                            <span style={{ color: COLORS.accent }}>{p.cost ? `ETB ${p.cost}` : "—"}</span>
-                          </div>
-                        ))}
-                        {record.medications?.length ? (
-                          <div className="mt-4 pt-4 border-t border-slate-100 space-y-2">
-                            {record.medications.map((m, i) => (
-                              <p key={i} className="text-[11px] font-bold text-emerald-700">💊 {m.drug} — {m.dosage}</p>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
+                    ))}
                   </div>
-
-                  {/* UPLOADED IMAGES / DOCUMENTS GALLERY */}
-                  {record.documents && record.documents.length > 0 && (
-                    <div className="pt-6 border-t border-slate-50">
-                      <p className="text-[10px] font-black text-slate-400 uppercase mb-4 flex items-center gap-2 tracking-widest">
-                        <ImageIcon size={14} style={{ color: COLORS.accent }} /> Diagnostic Imaging & Attachments ({record.documents.length})
-                      </p>
-                      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 no-print">
-                        {record.documents.map((doc, idx) => (
-                          <div key={idx} className="group relative border border-slate-100 rounded-2xl overflow-hidden bg-white shadow-sm hover:border-red-200 transition-all">
-                            {/* File Preview Icon Box */}
-                            <div className="h-24 flex items-center justify-center bg-slate-50 group-hover:bg-red-50 transition-colors">
-                              <FileText size={32} style={{ color: COLORS.primary }} className="opacity-30 group-hover:opacity-100 transition-opacity" />
-                            </div>
-                            {/* File Info */}
-                            <div className="p-3 border-t border-slate-50">
-                              <p className="text-[10px] font-black text-slate-700 truncate mb-2 uppercase tracking-tighter" title={doc.filename}>
-                                {doc.filename}
-                              </p>
-                              <a 
-                                href={getFullUrl(doc.url)} 
-                                target="_blank" 
-                                rel="noopener noreferrer"
-                                className="w-full flex items-center justify-center gap-2 py-1.5 rounded-lg bg-slate-100 text-[9px] font-black text-slate-500 uppercase hover:bg-red-600 hover:text-white transition-all"
-                              >
-                                <ExternalLink size={10} /> View File
-                              </a>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      
-                      {/* Print-only fallback for documents */}
-                      <div className="hidden print:block mt-2">
-                        <p className="text-[10px] font-bold text-slate-400">Attachments: {record.documents.map(d => d.filename).join(", ")}</p>
-                      </div>
-                    </div>
-                  )}
                 </div>
-              </div>
-            ))}
+              ) : (
+                <EmptyState icon={<CreditCard size={28} />} message="No payment records" />
+              )}
+            </div>
           </div>
         </div>
+
+        {/* ── ROW 2: Appointments ── */}
+        <div className="bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden">
+          <SectionHeader icon={<Calendar size={16} />} title={`Appointments (${patient.appointments?.length || 0})`} color={C.amber} />
+          <div className="p-8">
+            {(patient.appointments?.length ?? 0) > 0 ? (
+              <div className="relative">
+                {/* Timeline line */}
+                <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-slate-100" />
+                <div className="space-y-4 pl-12">
+                  {patient.appointments!
+                    .slice()
+                    .sort((a, b) => new Date(b.appointmentDate).getTime() - new Date(a.appointmentDate).getTime())
+                    .map((appt) => {
+                      const sc = STATUS_COLORS[appt.status] || STATUS_COLORS.Pending;
+                      return (
+                        <div key={appt.id} className="relative">
+                          {/* Dot */}
+                          <div
+                            className="absolute -left-[2.55rem] w-4 h-4 rounded-full border-2 border-white shadow"
+                            style={{ backgroundColor: sc.text, top: "0.35rem" }}
+                          />
+                          <div className="bg-slate-50/80 rounded-2xl px-5 py-4 flex items-center justify-between gap-4">
+                            <div>
+                              <p className="text-sm font-black" style={{ color: C.primary }}>
+                                {fmtDateTime(appt.appointmentDate)}
+                              </p>
+                              <p className="text-[10px] font-bold text-slate-400 uppercase mt-0.5 flex items-center gap-2">
+                                <Clock size={10} /> Check-in: {appt.checkInStatus}
+                              </p>
+                            </div>
+                            <span
+                              className="text-[10px] font-black uppercase px-3 py-1 rounded-lg"
+                              style={{ backgroundColor: sc.bg, color: sc.text }}
+                            >
+                              {appt.status}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : (
+              <EmptyState icon={<Calendar size={28} />} message="No appointments on record" />
+            )}
+          </div>
+        </div>
+
+        {/* ── ROW 3: Lab Results ── */}
+        {labResults.length > 0 && (
+          <div className="bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden">
+            <SectionHeader icon={<FlaskConical size={16} />} title={`Lab Results (${labResults.length})`} color="#7C3AED" />
+            <div className="p-8">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {labResults.map(lr => {
+                  const isDone = lr.request?.status === "Completed" || !!lr.result;
+                  const SERVER = BASE_API_URL.replace("/api", "");
+                  return (
+                    <div key={lr.id} className={`rounded-2xl border p-4 space-y-3 ${isDone ? "border-gray-200 bg-gray-50/50" : "border-gray-100 bg-white"}`}>
+                      {/* Header row */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-black" style={{ color: C.primary }}>{lr.testName}</p>
+                          {lr.request?.baseService?.name && lr.request.baseService.name !== lr.testName && (
+                            <p className="text-[10px] text-slate-400 font-bold">{lr.request.baseService.name}</p>
+                          )}
+                        </div>
+                        <span className={`text-[9px] font-black px-2 py-1 rounded-lg shrink-0 ${isDone ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-500"
+                          }`}>
+                          {isDone ? "Completed" : "Pending"}
+                        </span>
+                      </div>
+
+                      {/* Result */}
+                      {lr.result && lr.result !== "Pending" && (
+                        <div className="bg-white rounded-xl px-3 py-2 border border-gray-100">
+                          <p className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1">Findings</p>
+                          <p className="text-xs font-bold text-slate-600 leading-relaxed line-clamp-3">{lr.result}</p>
+                        </div>
+                      )}
+
+                      {/* Footer */}
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-100">
+                        <div className="space-y-0.5">
+                          {lr.laboratoryName && lr.laboratoryName !== "Pending" && (
+                            <p className="text-[10px] font-bold text-slate-400">{lr.laboratoryName}</p>
+                          )}
+                          <p className="text-[9px] text-slate-300">{fmt(lr.createdAt)}</p>
+                          {lr.labUser?.username && (
+                            <p className="text-[9px] text-slate-400 font-bold">By: {lr.labUser.username}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {lr.fileUrl && (
+                            <a
+                              href={`${SERVER}${lr.fileUrl}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-600 hover:bg-purple-50 hover:border-purple-200 transition-all"
+                            >
+                              <Download size={11} style={{ color: "#7C3AED" }} /> Report
+                            </a>
+                          )}
+                          {Array.isArray(lr.documents) && lr.documents.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {lr.documents.map((doc, idx) => (
+                                <a
+                                  key={idx}
+                                  href={`${SERVER}${doc.url}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-600 hover:bg-purple-50 hover:border-purple-200 transition-all"
+                                >
+                                  <Download size={11} style={{ color: "#7C3AED" }} /> {doc.filename || "Attachment"}
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── ROW 4: Intake Summary ── */}
+        {intake ? (
+          <div className="bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowIntake(v => !v)}
+              className="w-full flex items-center justify-between px-8 py-5 hover:bg-slate-50 transition-colors"
+            >
+              <SectionHeaderInline icon={<ClipboardList size={16} />} title="Patient Intake Summary" color="#7C3AED" />
+              {showIntake ? <ChevronUp size={18} className="text-slate-400" /> : <ChevronDown size={18} className="text-slate-400" />}
+            </button>
+
+            {showIntake && (
+              <div className="px-8 pb-8 space-y-8 border-t border-slate-50">
+
+                {/* Personal */}
+                <div className="pt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
+                  <InfoItem label="Preferred Name" value={intake.preferredName} />
+                  <InfoItem label="Marital Status" value={intake.maritalStatus} />
+                  <InfoItem label="Reason for Visit" value={intake.reasonForVisit} />
+                  <InfoItem label="Referred By" value={intake.referredBy} />
+                  <InfoItem label="Preferred Contact" value={intake.preferredContact} />
+                  <InfoItem label="Home Phone" value={intake.homePhone} icon={<Phone size={11} />} />
+                  <InfoItem label="Work Phone" value={intake.workPhone} icon={<Phone size={11} />} />
+                  <InfoItem label="Cell Phone" value={intake.cellPhone} icon={<Phone size={11} />} />
+                </div>
+
+                {/* Medical flags row */}
+                <div className="pt-4 border-t border-slate-50">
+                  <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">Medical Flags</p>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { key: "useTobacco", label: "Uses Tobacco" },
+                      { key: "anyAllergies", label: "Has Allergies" },
+                      { key: "anemiaOrBleedAbnormally", label: "Anemia/Bleeding" },
+                      { key: "isPregnant", label: "Pregnant" },
+                      { key: "everBeenHospitalized", label: "Hospitalized" },
+                      { key: "otherMedicalProblems", label: "Other Medical Issues" },
+                    ].map(({ key, label }) => (
+                      <FlagBadge key={key} label={label} active={!!(intake as any)[key]} />
+                    ))}
+                    {intake.consentPromotions && (
+                      <span className="flex items-center gap-1 px-3 py-1 rounded-lg text-[10px] font-black bg-gray-100 text-gray-600">
+                        <BadgeCheck size={11} /> Consents to Promotions
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Conditional medical details */}
+                {(intake.everBeenHospitalized && intake.hospitalizationReason) && (
+                  <InfoItem label={`Hospitalized (${intake.hospitalizationYear || "year unknown"})`} value={intake.hospitalizationReason} />
+                )}
+                {intake.currentMedications && (
+                  <InfoItem label="Current Medications" value={intake.currentMedications} />
+                )}
+                {intake.allergyDetails && (
+                  <InfoItem label="Allergy Details" value={intake.allergyDetails} />
+                )}
+                {intake.otherMedicalProblemDetails && (
+                  <InfoItem label="Other Medical Problem Details" value={intake.otherMedicalProblemDetails} />
+                )}
+                {intake.medicalNotes && (
+                  <InfoItem label="Medical Notes" value={intake.medicalNotes} />
+                )}
+
+                {/* Disease checklist — show only positives */}
+                {activeDiseases.length > 0 && (
+                  <div className="pt-4 border-t border-slate-50">
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">
+                      Reported Conditions ({activeDiseases.length})
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {activeDiseases.map(k => (
+                        <span key={k} className="px-3 py-1 rounded-lg text-[10px] font-black bg-gray-900 text-white">
+                          {DISEASE_LABELS[k]}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Dental history */}
+                <div className="pt-4 border-t border-slate-50 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
+                  {intake.lastDentalVisit && (
+                    <InfoItem label="Last Dental Visit" value={fmt(intake.lastDentalVisit)} />
+                  )}
+                  {intake.lastVisitTreatment && (
+                    <InfoItem label="Last Treatment" value={intake.lastVisitTreatment} />
+                  )}
+                  {intake.anxietyScale !== undefined && (
+                    <InfoItem label="Anxiety Level" value={`${intake.anxietyScale} / 10`} />
+                  )}
+                  {intake.smileRating !== undefined && (
+                    <InfoItem label="Smile Satisfaction" value={`${intake.smileRating} / 10`} />
+                  )}
+                </div>
+
+                {activeDental.length > 0 && (
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">
+                      Dental Symptoms ({activeDental.length})
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {activeDental.map(k => (
+                        <span key={k} className="px-3 py-1 rounded-lg text-[10px] font-black bg-gray-100 text-gray-700">
+                          {DENTAL_LABELS[k]}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {/* ── ROW 5: Medical Records ── */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between px-1">
+            <h2
+              className="text-sm font-black uppercase tracking-[0.3em] flex items-center gap-3"
+              style={{ color: C.primary }}
+            >
+              <ClipboardList size={18} style={{ color: C.accent }} />
+              Visit History ({records.length})
+            </h2>
+          </div>
+
+          {records.length === 0 ? (
+            <div className="bg-white rounded-[32px] border border-slate-100 p-16">
+              <EmptyState icon={<ClipboardList size={36} />} message="No medical records found for this patient" />
+            </div>
+          ) : (
+            records.map(record => (
+              <RecordCard key={record.id} record={record} />
+            ))
+          )}
+        </div>
+
+      </div>{/* end main content */}
+
+      {/* ── Reassign Doctor Modal ── */}
+      {showReassignModal && (
+        <div className="no-print fixed inset-0 bg-black/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-[32px] shadow-2xl w-full max-w-md p-8 relative border border-slate-100">
+            <button
+              onClick={() => setShowReassignModal(false)}
+              className="absolute top-6 right-6 p-2 rounded-xl hover:bg-slate-50 transition-colors text-slate-400"
+            >
+              <XCircle size={18} />
+            </button>
+
+            <div className="flex items-center gap-4 mb-8">
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
+                <UserCog size={22} className="text-slate-400" />
+              </div>
+              <div>
+                <h2 className="text-lg font-black text-slate-900">Reassign Doctor</h2>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Change attending clinician</p>
+              </div>
+            </div>
+
+            <div className="mb-8">
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2.5 ml-1">
+                Select New Doctor
+              </label>
+              <div className="relative">
+                <select
+                  value={selectedDoctorId}
+                  onChange={(e) => setSelectedDoctorId(e.target.value)}
+                  className="w-full border border-slate-100 bg-slate-50 px-4 py-3.5 pr-10 rounded-2xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-4 focus:ring-slate-100 outline-none appearance-none cursor-pointer transition-all"
+                  disabled={isReassigning}
+                >
+                  <option value="">— Select a doctor —</option>
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      Dr. {d.username} {d.id === patient.assignedDoctor?.id ? "(current)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowReassignModal(false)}
+                className="flex-1 px-6 py-3.5 bg-white text-slate-500 border border-slate-100 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all active:scale-95"
+                disabled={isReassigning}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleReassign}
+                className="flex-1 px-6 py-3.5 bg-black text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all shadow-lg shadow-black/10 active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                disabled={isReassigning || !selectedDoctorId}
+              >
+                {isReassigning ? <Loader2 size={14} className="animate-spin" /> : "Reassign"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ================================================================== */
+/*  RECORD CARD COMPONENT                                               */
+/* ================================================================== */
+
+function RecordCard({ record }: { record: MedicalRecord }) {
+  const [expanded, setExpanded] = useState(false);
+  // Include single fileUrl (legacy field) alongside documents/files arrays
+  const fileUrlDoc: Attachment[] = record.fileUrl
+    ? [{ filename: record.fileUrl.split("/").pop() || "file", url: record.fileUrl }]
+    : [];
+  const allDocs = [...(record.documents || []), ...(record.files || []), ...fileUrlDoc];
+
+  return (
+    <div className="record-card bg-white rounded-[32px] border border-slate-100 overflow-hidden shadow-sm">
+      {/* Card header */}
+      <button
+        type="button"
+        onClick={() => setExpanded(v => !v)}
+        className="w-full px-8 py-4 flex items-center justify-between bg-slate-50/80 border-b border-slate-100 hover:bg-slate-100/60 transition-colors"
+      >
+        <div className="flex items-center gap-4">
+          <span
+            className="text-[10px] font-black uppercase text-white px-4 py-1.5 rounded-xl"
+            style={{ backgroundColor: C.primary }}
+          >
+            {new Date(record.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
+          </span>
+          {record.chiefComplaint && (
+            <span className="text-sm font-bold text-slate-700 hidden md:block truncate max-w-xs">
+              {record.chiefComplaint}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-4">
+          <span className="text-[10px] font-bold text-slate-400 italic hidden sm:block">
+            Dr. {record.doctor?.username || "—"}
+          </span>
+          {expanded ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
+        </div>
+      </button>
+
+      {/* Card body */}
+      {expanded && (
+        <div className="p-8 space-y-8">
+
+          {/* Chief Complaint + History + Description */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="space-y-5">
+              <RecordField label="Chief Complaint" value={record.chiefComplaint} large />
+              <RecordField label="Description / Observations" value={record.description} />
+              <RecordField label="History of Present Illness" value={record.historyOfPresentIllness} />
+              <RecordField label="Past Medical History" value={record.pastMedicalHistory} />
+              <RecordField label="Past Dental History" value={record.pastDentalHistory} />
+            </div>
+            <div className="space-y-5">
+              <RecordField label="Extra-Oral Examination" value={record.extraOralExamination} />
+              <RecordField label="Intra-Oral Examination" value={record.intraOralExamination} />
+              <RecordField label="Prescribed Medicine" value={record.prescribedMedicine} />
+              <RecordField label="Dosage" value={record.dosage} />
+            </div>
+          </div>
+
+          {/* Vital Signs */}
+          {record.vitalSigns && Object.values(record.vitalSigns).some(Boolean) && (
+            <div className="border-t border-slate-50 pt-6">
+              <p className="text-[10px] font-black uppercase text-slate-400 mb-4 tracking-widest">Vital Signs</p>
+              <div className="flex flex-wrap gap-3">
+                {record.vitalSigns.bp && <VitalChip label="BP" val={record.vitalSigns.bp} />}
+                {record.vitalSigns.pulse && <VitalChip label="Pulse" val={record.vitalSigns.pulse} />}
+                {record.vitalSigns.temp && <VitalChip label="Temp" val={record.vitalSigns.temp} />}
+                {record.vitalSigns.rr && <VitalChip label="RR" val={record.vitalSigns.rr} />}
+                {record.vitalSigns.spo2 && <VitalChip label="SpO₂" val={record.vitalSigns.spo2} />}
+                {record.vitalSigns.weight && <VitalChip label="Weight" val={record.vitalSigns.weight} />}
+                {record.vitalSigns.height && <VitalChip label="Height" val={record.vitalSigns.height} />}
+                {record.vitalSigns.bmi && <VitalChip label="BMI" val={record.vitalSigns.bmi} />}
+              </div>
+            </div>
+          )}
+
+          {/* Medications */}
+          {(record.medications?.length ?? 0) > 0 && (
+            <div className="border-t border-slate-50 pt-6">
+              <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">Medications</p>
+              <div className="flex flex-wrap gap-2">
+                {record.medications!.map((m, i) => (
+                  <span key={i} className="flex items-center gap-2 px-4 py-2 bg-gray-900 rounded-2xl text-[11px] font-bold text-white shadow-sm">
+                    <Pill size={12} /> {m.drug} — {m.dosage}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Procedures + Treatment Plan */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 border-t border-slate-50 pt-6">
+
+            {/* Procedures */}
+            {(record.procedures?.length ?? 0) > 0 && (
+              <div>
+                <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">Procedures Performed</p>
+                <div className="bg-slate-50 rounded-2xl p-4 space-y-2">
+                  {record.procedures!.map((p, i) => (
+                    <div key={i} className="flex justify-between text-xs font-bold">
+                      <span className="text-slate-700">{p.name}</span>
+                      <span style={{ color: C.accent }}>{p.cost ? `ETB ${p.cost}` : "—"}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Treatment Plan */}
+            {(record.treatmentPlan?.length ?? 0) > 0 && (
+              <div>
+                <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">Treatment Plan</p>
+                <div className="bg-slate-50 rounded-2xl p-4 space-y-2">
+                  {record.treatmentPlan!.map((tp, i) => {
+                    const pc: Record<string, string> = { High: "#111827", Medium: "#374151", Low: "#9CA3AF" };
+                    return (
+                      <div key={i} className="flex justify-between items-center text-xs font-bold">
+                        <span className="text-slate-700">{tp.plannedProcedure}</span>
+                        <div className="flex items-center gap-3">
+                          {tp.priority && (
+                            <span className="text-[9px] font-black px-2 py-0.5 rounded-lg"
+                              style={{ color: pc[tp.priority], backgroundColor: `${pc[tp.priority]}18` }}
+                            >
+                              {tp.priority}
+                            </span>
+                          )}
+                          {tp.estimatedCost && (
+                            <span style={{ color: C.accent }}>ETB {tp.estimatedCost.toLocaleString()}</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Services (Requested) */}
+          {(record.services?.length ?? 0) > 0 && (
+            <div className="border-t border-slate-50 pt-6">
+              <p className="text-[10px] font-black uppercase text-slate-400 mb-3 tracking-widest">
+                Requested Services ({record.services!.length})
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {record.services!.map((svc, i) => {
+                  const sc = STATUS_COLORS[svc.payment_status] || STATUS_COLORS.Pending;
+                  return (
+                    <div key={i} className="flex items-center justify-between bg-slate-50 rounded-2xl px-4 py-3">
+                      <div>
+                        <p className="text-[12px] font-black" style={{ color: C.primary }}>
+                          {svc.baseService?.name || "Service"}
+                        </p>
+                        <p className="text-[10px] font-bold text-slate-400">
+                          Due: ETB {svc.due_balance?.toLocaleString()} · Paid: ETB {svc.paid_balance?.toLocaleString()}
+                          {svc.discount > 0 ? ` · Discount: ETB ${svc.discount}` : ""}
+                        </p>
+                      </div>
+                      <span
+                        className="text-[9px] font-black px-2 py-1 rounded-lg shrink-0"
+                        style={{ backgroundColor: sc.bg, color: sc.text }}
+                      >
+                        {svc.payment_status}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Documents / Files gallery */}
+          {allDocs.length > 0 && (
+            <div className="border-t border-slate-50 pt-6">
+              <p className="text-[10px] font-black uppercase text-slate-400 mb-4 tracking-widest flex items-center gap-2">
+                <ImageIcon size={13} style={{ color: C.accent }} />
+                Attachments ({allDocs.length})
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                {allDocs.map((doc, idx) => (
+                  <div key={idx} className="group border border-slate-100 rounded-2xl overflow-hidden bg-white shadow-sm hover:border-gray-900 transition-all">
+                    <div className="h-24 bg-slate-50 flex items-center justify-center overflow-hidden group-hover:bg-gray-50 transition-colors">
+                      {isImage(doc.filename) ? (
+                        <img
+                          src={fullUrl(doc.url)}
+                          alt={doc.filename}
+                          className="w-full h-full object-cover"
+                          onError={e => {
+                            (e.target as HTMLImageElement).style.display = "none";
+                          }}
+                        />
+                      ) : (
+                        <FileText size={28} className="opacity-30 group-hover:opacity-100 transition-opacity" style={{ color: C.primary }} />
+                      )}
+                    </div>
+                    <div className="p-2.5 border-t border-slate-50">
+                      <p className="text-[9px] font-black text-slate-600 truncate mb-1.5 uppercase" title={doc.filename}>
+                        {doc.filename}
+                      </p>
+                      <a
+                        href={fullUrl(doc.url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-center gap-1 py-1 rounded-lg bg-slate-100 text-[9px] font-black text-slate-500 uppercase hover:bg-black hover:text-white transition-all"
+                      >
+                        <ExternalLink size={9} /> View
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Tooth Chart Data */}
+          {record.toothData && Object.keys(record.toothData).length > 0 && (
+            <div className="border-t border-slate-50 pt-6">
+              <p className="text-[10px] font-black uppercase text-slate-400 mb-4 tracking-widest flex items-center gap-2">
+                <Stethoscope size={12} style={{ color: C.accent }} /> Dental Chart Data
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(record.toothData).map(([tooth, state]: [string, any]) => {
+                  if (!state || (typeof state === "object" && !Object.values(state).some(Boolean))) return null;
+                  const label = typeof state === "string" ? state : Object.keys(state).filter(k => (state as any)[k]).join(", ");
+                  if (!label) return null;
+                  return (
+                    <div key={tooth} className="px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100 text-center">
+                      <p className="text-[9px] font-black text-slate-400 uppercase">Tooth {tooth}</p>
+                      <p className="text-[11px] font-bold text-slate-700">{label}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ================================================================== */
+/*  REUSABLE SUB-COMPONENTS                                             */
+/* ================================================================== */
+
+function SectionHeader({ icon, title, color, dark = false }: {
+  icon: React.ReactNode; title: string; color: string; dark?: boolean;
+}) {
+  return (
+    <div
+      className={`px-8 py-5 flex items-center gap-3 border-b ${dark ? "border-white/10" : "border-slate-50"}`}
+      style={{ backgroundColor: dark ? color : "transparent" }}
+    >
+      <span style={{ color: dark ? "rgba(255,255,255,0.7)" : color }}>{icon}</span>
+      <h2
+        className="text-xs font-black uppercase tracking-[0.2em]"
+        style={{ color: dark ? "white" : color }}
+      >
+        {title}
+      </h2>
+    </div>
+  );
+}
+
+function SectionHeaderInline({ icon, title, color }: { icon: React.ReactNode; title: string; color: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span style={{ color }}>{icon}</span>
+      <h2 className="text-xs font-black uppercase tracking-[0.2em]" style={{ color }}>
+        {title}
+      </h2>
+    </div>
+  );
+}
+
+function InfoItem({ label, value, icon }: { label: string; value?: React.ReactNode; icon?: React.ReactNode }) {
+  if (value === undefined || value === null || value === "") return null;
+  return (
+    <div>
+      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-1">
+        {icon} {label}
+      </p>
+      <div className="text-sm font-black" style={{ color: C.primary }}>
+        {value}
       </div>
     </div>
   );
 }
 
-/* ---------------- COMPONENTS ---------------- */
-
-function InfoItem({ label, value }: any) {
+function ClinicalBox({ label, value, color, icon }: { label: string; value?: string; color: string; icon: React.ReactNode }) {
   return (
-    <div>
-      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">{label}</p>
-      <p className="text-sm font-black" style={{ color: COLORS.primary }}>{value || "—"}</p>
+    <div className="p-4 rounded-2xl border" style={{ borderColor: `${color}30`, backgroundColor: `${color}05` }}>
+      <p className="text-[10px] font-black uppercase mb-2 flex items-center gap-2" style={{ color }}>
+        {icon} {label}
+      </p>
+      <p className="text-sm font-bold text-slate-600">{value || "None recorded"}</p>
     </div>
   );
 }
 
-function RecordText({ label, content, isBold }: any) {
-  if (!content) return null;
+function StatusPill({ status }: { status: string }) {
+  const sc = STATUS_COLORS[status] || { bg: "#F9FAFB", text: "#6B7280" };
+  return (
+    <span className="text-[10px] font-black px-3 py-1 rounded-lg" style={{ backgroundColor: sc.bg, color: sc.text }}>
+      {status}
+    </span>
+  );
+}
+
+function FlagBadge({ label, active }: { label: string; active: boolean }) {
+  return (
+    <span
+      className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-[10px] font-black"
+      style={{
+        backgroundColor: active ? "#111827" : "#F9FAFB",
+        color: active ? "#FFFFFF" : "#9CA3AF",
+      }}
+    >
+      {active ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
+      {label}
+    </span>
+  );
+}
+
+function FinancialStat({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="text-center">
+      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">{label}</p>
+      <p className="text-lg font-black" style={{ color }}>ETB {value.toLocaleString()}</p>
+    </div>
+  );
+}
+
+function RecordField({ label, value, large = false }: { label: string; value?: string; large?: boolean }) {
+  if (!value) return null;
   return (
     <div>
-      <p className="text-[9px] font-black text-slate-400 uppercase mb-1.5">{label}</p>
-      <p className={`${isBold ? "text-lg font-black" : "text-sm font-bold text-slate-600"} leading-relaxed`} style={{ color: isBold ? COLORS.primary : "" }}>
-        {content}
+      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">{label}</p>
+      <p
+        className={`${large ? "text-base font-black" : "text-sm font-bold text-slate-600"} leading-relaxed`}
+        style={{ color: large ? C.primary : undefined }}
+      >
+        {value}
       </p>
     </div>
   );
 }
 
-function Vitals({ label, val }: any) {
+function VitalChip({ label, val }: { label: string; val?: string }) {
+  if (!val) return null;
   return (
-    <div className="bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm">
-      <span className="text-[8px] font-black text-slate-400 uppercase block mb-0.5">{label}</span>
-      <span className="text-xs font-black" style={{ color: COLORS.primary }}>{val}</span>
+    <div className="bg-white border border-slate-200 shadow-sm px-4 py-2 rounded-xl text-center">
+      <p className="text-[8px] font-black text-slate-400 uppercase tracking-wider">{label}</p>
+      <p className="text-sm font-black mt-0.5" style={{ color: C.primary }}>{val}</p>
     </div>
+  );
+}
+
+function EmptyState({ icon, message }: { icon: React.ReactNode; message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-12 text-slate-300">
+      {icon}
+      <p className="mt-3 text-xs font-bold uppercase tracking-widest text-slate-400">{message}</p>
+    </div>
+  );
+}
+
+function ActionBtn({ label, icon, onClick, bg, disabled }: {
+  label: string; icon: React.ReactNode; onClick: () => void; bg: string; disabled?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex items-center gap-2 px-4 py-2 rounded-xl text-white text-[11px] font-black uppercase shadow-sm hover:opacity-90 transition-opacity active:scale-95 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      style={{ backgroundColor: bg }}
+    >
+      {icon} {label}
+    </button>
   );
 }

@@ -11,6 +11,7 @@ import {
   Loader2,
   Trash2,
   X,
+  AlertCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Pagination } from "@/components/ui/pagination";
@@ -38,6 +39,7 @@ interface Payment {
   };
   requestedService: {
     id: number;
+    discount: number;
     baseService: {
       id: number;
       name: string;
@@ -47,6 +49,7 @@ interface Payment {
     id: number;
     name: string;
   };
+  discount: number;
   amountPaid: number;
   serviceCost: number;
   remainingBalance: number;
@@ -55,9 +58,18 @@ interface Payment {
   createdAt: string;
 }
 
+interface PendingServiceData {
+  id: number;
+  name: string;
+  price: number;
+  dueBalance: number;
+  paidBalance: number;
+  paymentStatus: string;
+}
+
 interface PendingService {
   recordId: string;
-  service: Service;
+  service: PendingServiceData;
   doctor: { id: string; username: string };
   createdAt: string;
 }
@@ -101,13 +113,21 @@ export default function PaymentPage() {
     useState<PendingService[]>([]);
   const [patientTotals, setPatientTotals] = useState<PatientTotals>({});
 
-  // Form state
+  // ── Regular payment form state ──
   const [patientId, setPatientId] = useState("");
   const [serviceId, setServiceId] = useState("");
   const [amountPaid, setAmountPaid] = useState<number>(0);
-  const [pendingServiceId, setPendingServiceId] = useState("");
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [method, setMethod] = useState("Cash");
   const [bankName, setBankName] = useState("");
+
+  // ── Pending payment form state (SEPARATE from regular form) ──
+  const [pendingPatientId, setPendingPatientId] = useState("");
+  const [pendingServiceId, setPendingServiceId] = useState("");
+  const [pendingAmountPaid, setPendingAmountPaid] = useState<number>(0);
+  const [pendingDiscountAmount, setPendingDiscountAmount] = useState<number>(0);
+  const [pendingMethod, setPendingMethod] = useState("Cash");
+  const [pendingBankName, setPendingBankName] = useState("");
 
   // UI state
   const [totals, setTotals] = useState<Totals>({
@@ -118,6 +138,7 @@ export default function PaymentPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isPendingSubmitting, setIsPendingSubmitting] = useState(false);
   const [auxDataLoaded, setAuxDataLoaded] = useState(false);
 
   // Pagination
@@ -140,7 +161,7 @@ export default function PaymentPage() {
         totalBalance: Number(res.data.totalBalance || 0),
       });
     } catch (error) {
-      console.error(error);
+      toast.error("Failed to load totals");
     }
   }, []);
 
@@ -149,7 +170,6 @@ export default function PaymentPage() {
       const res = await api.get<Service[]>(SERVICE_API_URL);
       setServices(res.data.map((s) => ({ ...s, price: Number(s.price) || 0 })));
     } catch (error) {
-      console.error(error);
       toast.error("Failed to load service list.");
     }
   }, []);
@@ -159,7 +179,6 @@ export default function PaymentPage() {
       const res = await api.get<Patient[]>(PATIENT_API_URL);
       setPatients(res.data);
     } catch (error) {
-      console.error(error);
       toast.error("Failed to load patient list.");
     }
   }, []);
@@ -178,6 +197,7 @@ export default function PaymentPage() {
           amountPaid: Number(p.amountPaid || 0),
           serviceCost: Number(p.serviceCost || 0),
           remainingBalance: Number(p.remainingBalance || 0),
+          discount: Number(p.requestedService?.discount || 0),
           service: p.requestedService?.baseService || { id: 0, name: "Unknown" },
         }));
 
@@ -193,9 +213,6 @@ export default function PaymentPage() {
 
         fetchTotals();
       } catch (error: any) {
-        console.error(error);
-
-        // 🔥 If search fails, fallback to full list
         if (query) {
           toast.error("Search failed. Showing all payments.");
           fetchPayments("");
@@ -211,23 +228,29 @@ export default function PaymentPage() {
     [auxDataLoaded, fetchTotals]
   );
 
-  const fetchPendingRequestedServices = useCallback(async () => {
-    if (!patientId) return setPendingRequestedServices([]);
+  const fetchPendingRequestedServices = useCallback(async (targetPatientId: string) => {
+    if (!targetPatientId) return setPendingRequestedServices([]);
     try {
       const res = await api.get<{ count: number; records: any[] }>(
-        `${BASE_API_URL}/record/patient/${patientId}`
+        `${BASE_API_URL}/record/patient/${targetPatientId}`
       );
       const pending: PendingService[] = [];
       res.data.records.forEach((record) => {
         record.services
           ?.filter((s: any) => s.payment_status !== "Paid")
           .forEach((s: any) => {
+            const basePrice = Number(s.baseService?.price || 0);
+            const paidBalance = Number(s.paid_balance || 0);
+            const dueBalance = Number(s.due_balance ?? (basePrice - paidBalance));
             pending.push({
               recordId: record.id,
               service: {
                 id: s.id,
                 name: s.baseService?.name || "Unknown Service",
-                price: Number(s.baseService?.price || 0)
+                price: basePrice,
+                dueBalance: Math.max(dueBalance, 0),
+                paidBalance,
+                paymentStatus: s.payment_status || "Unpaid",
               },
               doctor: record.doctor,
               createdAt: record.createdAt,
@@ -236,13 +259,12 @@ export default function PaymentPage() {
       });
       setPendingRequestedServices(pending);
     } catch (error: any) {
-      console.error(error);
       if (error.response?.status !== 404) {
         toast.error("Failed to load pending requested services.");
       }
       setPendingRequestedServices([]);
     }
-  }, [patientId]);
+  }, []);
 
   const fetchAllAuxData = useCallback(async () => {
     setIsLoading(true);
@@ -253,7 +275,6 @@ export default function PaymentPage() {
 
   // ------------------ Effects ------------------
 
-  // Handle query params for pre-filling
   useEffect(() => {
     if (typeof window !== "undefined" && auxDataLoaded) {
       const urlParams = new URLSearchParams(window.location.search);
@@ -279,9 +300,13 @@ export default function PaymentPage() {
     if (auxDataLoaded) fetchPayments();
   }, [auxDataLoaded, fetchPayments]);
 
+  // Fetch pending services when pendingPatientId changes
   useEffect(() => {
-    fetchPendingRequestedServices();
-  }, [patientId, fetchPendingRequestedServices]);
+    fetchPendingRequestedServices(pendingPatientId);
+    setPendingServiceId("");
+    setPendingAmountPaid(0);
+    setPendingDiscountAmount(0);
+  }, [pendingPatientId, fetchPendingRequestedServices]);
 
   // ------------------ Handlers ------------------
 
@@ -292,16 +317,14 @@ export default function PaymentPage() {
 
     setIsSubmitting(true);
     try {
-      const res = await api.post(
-        PAYMENT_API_URL,
-        {
-          patientId,
-          serviceId,
-          amountPaid,
-          method,
-          bankName: method === "Bank" ? bankName : null,
-        }
-      );
+      const res = await api.post(PAYMENT_API_URL, {
+        patientId,
+        serviceId,
+        amountPaid,
+        method,
+        bankName: method === "Bank" ? bankName : null,
+        ...(discountAmount > 0 && { discount: discountAmount }),
+      });
       toast.success(
         `✅ Payment recorded. Patient total unpaid: Birr ${Number(
           res.data.totalRemainingBalanceForPatient
@@ -310,9 +333,9 @@ export default function PaymentPage() {
       setPatientId("");
       setServiceId("");
       setAmountPaid(0);
+      setDiscountAmount(0);
       fetchPayments(searchQuery);
     } catch (error) {
-      console.error(error);
       toast.error("Error creating payment");
     } finally {
       setIsSubmitting(false);
@@ -321,48 +344,66 @@ export default function PaymentPage() {
 
   const handleCreatePendingPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pendingServiceId || !patientId || amountPaid <= 0)
-      return toast.error("Please select a pending service and enter amount");
+    if (!pendingServiceId || !pendingPatientId || pendingAmountPaid <= 0)
+      return toast.error("Please select a patient, a pending service and enter amount paid");
 
-    setIsSubmitting(true);
+    setIsPendingSubmitting(true);
     try {
-      await api.post(
-        `${PAYMENT_API_URL}`,
-        {
-          patientId,
-          requestedServiceId: pendingServiceId,
-          amountPaid,
-          method,
-          bankName: method === "Bank" ? bankName : null,
-        }
-      );
+      await api.post(PAYMENT_API_URL, {
+        patientId: pendingPatientId,
+        requestedServiceId: Number(pendingServiceId),
+        amountPaid: pendingAmountPaid,
+        method: pendingMethod,
+        bankName: pendingMethod === "Bank" ? pendingBankName : null,
+        ...(pendingDiscountAmount > 0 && { discount: pendingDiscountAmount }),
+      });
       toast.success("✅ Pending service payment recorded");
       setPendingServiceId("");
-      setAmountPaid(0);
+      setPendingAmountPaid(0);
+      setPendingDiscountAmount(0);
       fetchPayments(searchQuery);
-      fetchPendingRequestedServices();
-    } catch (error) {
-      console.error(error);
-      toast.error("Error recording pending service payment");
+      fetchPendingRequestedServices(pendingPatientId);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Error recording pending service payment");
     } finally {
-      setIsSubmitting(false);
+      setIsPendingSubmitting(false);
     }
   };
 
-  const handleDeletePayment = async (id: string) => {
-    if (!window.confirm("Delete this payment?")) return;
-    try {
-      const res = await api.delete(`${PAYMENT_API_URL}/${id}`);
-      toast.success(
-        `Payment deleted. Patient total unpaid: Birr ${Number(
-          res.data.totalRemainingBalanceForPatient
-        ).toFixed(2)}`
-      );
-      fetchPayments(searchQuery);
-    } catch (error) {
-      console.error(error);
-      toast.error("Error deleting payment");
-    }
+  const handleDeletePayment = (id: string) => {
+    toast((t) => (
+      <div className="flex flex-col gap-3">
+        <p className="font-bold text-gray-800">Delete Payment?</p>
+        <p className="text-xs text-gray-500">Are you sure you want to permanently delete this payment?</p>
+        <div className="flex justify-end gap-2 mt-2">
+          <button
+            onClick={() => toast.dismiss(t.id)}
+            className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 transition-all"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={async () => {
+              toast.dismiss(t.id);
+              try {
+                const res = await api.delete(`${PAYMENT_API_URL}/${id}`);
+                toast.success(
+                  `Payment deleted. Patient total unpaid: Birr ${Number(
+                    res.data.totalRemainingBalanceForPatient
+                  ).toFixed(2)}`
+                );
+                fetchPayments(searchQuery);
+              } catch (error) {
+                toast.error("Error deleting payment");
+              }
+            }}
+            className="px-4 py-1.5 bg-red-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-lg shadow-red-600/10 hover:bg-red-700 transition-all"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    ), { duration: 6000 });
   };
 
   const handleSearch = () => {
@@ -379,7 +420,6 @@ export default function PaymentPage() {
     fetchPayments("");
   };
 
-  // 🔥 Debounced search
   useEffect(() => {
     const timer = setTimeout(() => {
       if (searchQuery.trim() === "") {
@@ -389,27 +429,21 @@ export default function PaymentPage() {
         fetchPayments(searchQuery.trim());
       }
     }, 300);
-
     return () => clearTimeout(timer);
   }, [searchQuery, fetchPayments]);
 
   // ------------------ Pagination ------------------
-
   const paginatedPayments = payments.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   );
   const totalPages = Math.ceil(payments.length / pageSize);
 
-  const handlePageChange = (page: number) => {
-    setCurrentPage(page);
-  };
-
   const renderPaymentRows = () => {
     if (isLoading)
       return (
         <tr>
-          <td colSpan={8} className="p-4 text-center text-blue-600">
+          <td colSpan={10} className="p-4 text-center text-blue-600">
             <Loader2 className="animate-spin inline mr-2 w-5 h-5" /> Loading...
           </td>
         </tr>
@@ -418,7 +452,7 @@ export default function PaymentPage() {
     if (paginatedPayments.length === 0)
       return (
         <tr>
-          <td colSpan={8} className="p-4 text-center text-gray-500">
+          <td colSpan={10} className="p-4 text-center text-gray-500">
             No payments found
           </td>
         </tr>
@@ -439,6 +473,9 @@ export default function PaymentPage() {
           <td className="p-4 text-gray-600">{p.service.name}</td>
           <td className="p-4 text-right font-bold text-gray-900">
             Birr {p.serviceCost.toFixed(2)}
+          </td>
+          <td className="p-4 text-right font-bold text-purple-600">
+            {p.discount > 0 ? `Birr ${p.discount.toFixed(2)}` : "—"}
           </td>
           <td className="p-4 text-right font-bold text-brand-green">
             Birr {p.amountPaid.toFixed(2)}
@@ -467,10 +504,15 @@ export default function PaymentPage() {
               <Trash2 className="w-4 h-4" />
             </button>
           </td>
-        </tr >
+        </tr>
       );
     });
   };
+
+  // Find currently selected pending service details
+  const selectedPendingService = pendingRequestedServices.find(
+    (ps) => ps.service.id.toString() === pendingServiceId
+  );
 
   return (
     <div className="p-4 md:p-6 bg-gray-50 min-h-screen">
@@ -504,7 +546,7 @@ export default function PaymentPage() {
         />
       </div>
 
-      {/* 🔍 Search */}
+      {/* Search */}
       <div className="mb-6 flex items-center gap-4 bg-white p-2 pl-4 rounded-2xl shadow-sm border border-gray-100">
         <div className="flex items-center flex-1 min-w-[300px]">
           <input
@@ -515,7 +557,10 @@ export default function PaymentPage() {
             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
             className="w-full py-2 text-sm focus:outline-none bg-transparent placeholder:text-gray-400"
           />
-          <X className={`w-4 h-4 text-gray-300 mr-3 cursor-pointer hover:text-gray-500 transition-colors ${searchQuery ? 'opacity-100' : 'opacity-0'}`} onClick={handleClearSearch} />
+          <X
+            className={`w-4 h-4 text-gray-300 mr-3 cursor-pointer hover:text-gray-500 transition-colors ${searchQuery ? "opacity-100" : "opacity-0"}`}
+            onClick={handleClearSearch}
+          />
           <span className="text-gray-400 px-3 border-r border-gray-100">
             <Search size={18} />
           </span>
@@ -529,7 +574,7 @@ export default function PaymentPage() {
         </button>
       </div>
 
-      {/* Regular Payment Form */}
+      {/* ── Regular Payment Form ── */}
       <form
         onSubmit={handleCreatePayment}
         className="bg-white shadow-sm rounded-2xl p-6 mb-8 border border-gray-100"
@@ -581,6 +626,17 @@ export default function PaymentPage() {
             disabled={isSubmitting}
           />
 
+          <input
+            type="number"
+            placeholder="Discount (Birr)"
+            value={discountAmount || ""}
+            onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)}
+            className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+            min="0"
+            step="0.01"
+            disabled={isSubmitting}
+          />
+
           <select
             value={method}
             onChange={(e) => setMethod(e.target.value)}
@@ -597,7 +653,7 @@ export default function PaymentPage() {
               placeholder="Bank Name (e.g., CBE, BOA)"
               value={bankName}
               onChange={(e) => setBankName(e.target.value)}
-              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all md:col-span-1"
+              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
               disabled={isSubmitting}
             />
           )}
@@ -618,98 +674,151 @@ export default function PaymentPage() {
         </div>
       </form>
 
-      {/* Pending Requested Service Payment Form */}
-      {pendingRequestedServices.length > 0 && (
-        <form
-          onSubmit={handleCreatePendingPayment}
-          className="bg-white shadow-sm rounded-2xl p-6 mb-8 border border-gray-100"
-        >
-          <h2 className="text-lg font-bold mb-5 text-brand-dark flex items-center gap-2">
-            <Calendar className="text-brand-blue" size={20} /> Pay Pending Requested Service
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <select
-              value={patientId}
-              onChange={(e) => setPatientId(e.target.value)}
-              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-              disabled={isSubmitting || isLoading || !auxDataLoaded}
-            >
-              <option value="">
-                {isLoading ? "Loading Patients..." : "Select Patient"}
+      {/* ── Pay Pending Requested Service Form ── */}
+      <form
+        onSubmit={handleCreatePendingPayment}
+        className="bg-white shadow-sm rounded-2xl p-6 mb-8 border border-gray-100"
+      >
+        <h2 className="text-lg font-bold mb-1 text-brand-dark flex items-center gap-2">
+          <Briefcase className="text-brand-blue" size={20} /> Pay Pending Requested Service
+        </h2>
+        <p className="text-xs text-gray-400 mb-5 font-medium">
+          Select a patient to view their unpaid requested services from medical records.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {/* Patient selector — independent from regular form */}
+          <select
+            value={pendingPatientId}
+            onChange={(e) => setPendingPatientId(e.target.value)}
+            className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+            disabled={isPendingSubmitting || isLoading || !auxDataLoaded}
+          >
+            <option value="">
+              {isLoading ? "Loading Patients..." : "Select Patient"}
+            </option>
+            {patients.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.fullName || `${p.firstName} ${p.lastName}`}
               </option>
-              {patients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.fullName || `${p.firstName} ${p.lastName}`}
-                </option>
-              ))}
-            </select>
+            ))}
+          </select>
 
-            <select
-              value={pendingServiceId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setPendingServiceId(id);
-                const found = pendingRequestedServices.find(ps => ps.service.id.toString() === id);
-                if (found) setAmountPaid(found.service.price);
-              }}
-              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-              disabled={isSubmitting || isLoading || !auxDataLoaded}
-            >
-              <option value="">Select Pending Service</option>
-              {pendingRequestedServices.map((ps) => (
-                <option key={ps.recordId + ps.service.id} value={ps.service.id}>
-                  {ps.service.name} (Birr {ps.service.price.toFixed(2)})
-                </option>
-              ))}
-            </select>
+          {/* Pending service selector */}
+          <select
+            value={pendingServiceId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setPendingServiceId(id);
+              const found = pendingRequestedServices.find(
+                (ps) => ps.service.id.toString() === id
+              );
+              if (found) setPendingAmountPaid(found.service.dueBalance > 0 ? found.service.dueBalance : found.service.price);
+            }}
+            className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+            disabled={isPendingSubmitting || !pendingPatientId || isLoading}
+          >
+            <option value="">
+              {!pendingPatientId
+                ? "Select patient first"
+                : pendingRequestedServices.length === 0
+                ? "No pending services"
+                : "Select Pending Service"}
+            </option>
+            {pendingRequestedServices.map((ps) => (
+              <option key={ps.recordId + ps.service.id} value={ps.service.id}>
+                {ps.service.name} — Due: Birr {ps.service.dueBalance.toFixed(2)}
+                {ps.service.paidBalance > 0 ? ` (Paid: Birr ${ps.service.paidBalance.toFixed(2)})` : ""}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="number"
+            placeholder="Amount Paid"
+            value={pendingAmountPaid || ""}
+            onChange={(e) => setPendingAmountPaid(parseFloat(e.target.value) || 0)}
+            className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+            min="0"
+            step="0.01"
+            disabled={isPendingSubmitting}
+          />
+
+          <input
+            type="number"
+            placeholder="Discount (Birr)"
+            value={pendingDiscountAmount || ""}
+            onChange={(e) => setPendingDiscountAmount(parseFloat(e.target.value) || 0)}
+            className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+            min="0"
+            step="0.01"
+            disabled={isPendingSubmitting}
+          />
+
+          <select
+            value={pendingMethod}
+            onChange={(e) => setPendingMethod(e.target.value)}
+            className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+            disabled={isPendingSubmitting}
+          >
+            <option value="Cash">Cash</option>
+            <option value="Bank">Bank Transfer</option>
+          </select>
+
+          {pendingMethod === "Bank" && (
             <input
-              type="number"
-              placeholder="Amount Paid"
-              value={amountPaid || ""}
-              onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+              type="text"
+              placeholder="Bank Name"
+              value={pendingBankName}
+              onChange={(e) => setPendingBankName(e.target.value)}
               className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-              min="0"
-              step="0.01"
-              disabled={isSubmitting}
+              disabled={isPendingSubmitting}
             />
+          )}
 
-            <select
-              value={method}
-              onChange={(e) => setMethod(e.target.value)}
-              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-              disabled={isSubmitting}
-            >
-              <option value="Cash">Cash</option>
-              <option value="Bank">Bank Transfer</option>
-            </select>
+          {/* Service info preview */}
+          {selectedPendingService && (
+            <div className="md:col-span-4 flex flex-wrap gap-4 px-4 py-3 bg-blue-50 border border-blue-100 rounded-xl text-xs font-bold text-blue-700">
+              <span>Service: <span className="text-gray-700">{selectedPendingService.service.name}</span></span>
+              <span>Total Cost: <span className="text-gray-700">Birr {selectedPendingService.service.price.toFixed(2)}</span></span>
+              <span>Already Paid: <span className="text-green-600">Birr {selectedPendingService.service.paidBalance.toFixed(2)}</span></span>
+              <span>Remaining Due: <span className="text-red-600">Birr {selectedPendingService.service.dueBalance.toFixed(2)}</span></span>
+              <span>Status: <span className={selectedPendingService.service.paymentStatus === "Partial" ? "text-yellow-600" : "text-red-600"}>{selectedPendingService.service.paymentStatus}</span></span>
+              <span>Doctor: <span className="text-gray-700">Dr. {selectedPendingService.doctor?.username || "Unknown"}</span></span>
+            </div>
+          )}
 
-            {method === "Bank" && (
-              <input
-                type="text"
-                placeholder="Bank Name"
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-                disabled={isSubmitting}
-              />
+          {/* No patient selected info */}
+          {!pendingPatientId && (
+            <div className="md:col-span-4 flex items-center gap-2 text-xs text-gray-400 font-medium px-1">
+              <AlertCircle size={14} />
+              Select a patient above to see their unpaid requested services.
+            </div>
+          )}
+
+          {/* Patient selected but no pending services */}
+          {pendingPatientId && pendingRequestedServices.length === 0 && (
+            <div className="md:col-span-4 flex items-center gap-2 text-xs text-green-600 font-bold px-1">
+              <AlertCircle size={14} />
+              No pending requested services found for this patient. All services are paid.
+            </div>
+          )}
+
+          <div className={pendingMethod === "Bank" ? "md:col-span-2" : "md:col-span-1"} />
+
+          <button
+            type="submit"
+            className="bg-blue text-white px-5 py-3 rounded-xl text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95 disabled:bg-gray-200 disabled:text-gray-400"
+            disabled={isPendingSubmitting || !pendingPatientId || !pendingServiceId || pendingAmountPaid <= 0}
+          >
+            {isPendingSubmitting ? (
+              <Loader2 className="animate-spin w-4 h-4 inline mr-1" />
+            ) : (
+              "Pay Pending"
             )}
-
-            <div className={method === "Bank" ? "md:col-span-2" : "md:col-span-1"} />
-
-            <button
-              type="submit"
-              className="bg-blue text-white px-5 py-3 rounded-xl text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95 disabled:bg-gray-200 disabled:text-gray-400"
-              disabled={isSubmitting || isLoading || !auxDataLoaded}
-            >
-              {isSubmitting ? (
-                <Loader2 className="animate-spin w-4 h-4 inline mr-1" />
-              ) : (
-                "Pay Pending"
-              )}
-            </button>
-          </div>
-        </form>
-      )}
+          </button>
+        </div>
+      </form>
 
       {/* Table */}
       <div className="overflow-x-auto bg-white rounded-xl shadow-sm border border-gray-100">
@@ -720,6 +829,7 @@ export default function PaymentPage() {
               <th className="p-4 font-bold tracking-wide">Card Number</th>
               <th className="p-4 font-bold tracking-wide">Service</th>
               <th className="p-4 font-bold tracking-wide text-right">Service Cost</th>
+              <th className="p-4 font-bold tracking-wide text-right">Discount</th>
               <th className="p-4 font-bold tracking-wide text-right">Amount Paid</th>
               <th className="p-4 font-bold tracking-wide text-right">Remaining Balance</th>
               <th className="p-4 font-bold tracking-wide text-right">Total Unpaid</th>
@@ -736,7 +846,7 @@ export default function PaymentPage() {
         totalPages={totalPages}
         pageSize={pageSize}
         totalResults={payments.length}
-        onPageChange={handlePageChange}
+        onPageChange={(page) => setCurrentPage(page)}
         onPageSizeChange={setPageSize}
       />
     </div>

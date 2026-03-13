@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, User, Calendar, FileText, X, Layers, Users, Clock, MessageSquareIcon, UserCog } from "lucide-react";
+import { Home, User, Calendar, FileText, X, Layers, Users, Clock, MessageSquareIcon, UserCog, FlaskConical } from "lucide-react";
 import { io, Socket } from "socket.io-client";
 import toast from "react-hot-toast";
 import { BASE_API_URL, authFetch } from "@/lib/api";
@@ -37,7 +37,7 @@ export default function SidebarClient({
             const data = await res.json();
             setUnviewedLabs(data.count || 0);
           } catch (e) {
-            console.error("Failed to fetch notification count", e);
+            toast.error("Failed to load notifications");
           }
         }
       }
@@ -67,17 +67,17 @@ export default function SidebarClient({
   }, []);
 
   const navItems = [
-    { name: "Dashboard", href: "/", icon: <Home size={20} /> },
-    { name: "Services", href: "/services", icon: <Layers size={20} />, roles: ["Admin", "Super_admin"] },
-    { name: "Patients", href: "/patients", icon: <User size={20} />, roles: ["Admin", "Super_admin", "Doctor", "Reception"] },
-    { name: "Appointments", href: "/appointments", icon: <Calendar size={20} />, roles: ["Admin", "Super_admin", "Doctor", "Reception"] },
-    { name: "Waiting Room", href: "/waiting-room", icon: <Clock size={20} />, roles: ["Admin", "Super_admin", "Doctor", "Reception"] },
+    { name: "Dashboard", href: "/", icon: <Home size={20} /> }, // All roles
+    { name: "Services", href: "/services", icon: <Layers size={20} />, roles: ["Admin", "Super_admin","Reception"] },
+    { name: "Patients", href: "/patients", icon: <User size={20} /> }, // All roles
+    { name: "Appointments", href: "/appointments", icon: <Calendar size={20} /> }, // All roles
+    { name: "Waiting Room", href: "/waiting-room", icon: <Clock size={20} /> }, // All roles
     { name: "Case Review", href: "/case-review", icon: <MessageSquareIcon size={20} />, roles: ["Admin", "Super_admin", "Doctor"] },
-    { name: "Lab", href: "/lab", icon: <User size={20} />, roles: ["Admin", "Super_admin", "Doctor", "Reception"] },
-    { name: "Payments", href: "/payments", icon: <FileText size={20} />, roles: ["Admin", "Super_admin"] },
-    { name: "Reports", href: "/reports", icon: <FileText size={20} />, roles: ["Admin", "Super_admin", "Doctor"] },
-    { name: "User Management", href: "/users", icon: <Users size={20} />, roles: ["Admin", "Super_admin"] }
-
+    { name: "Lab", href: "/lab", icon: <FlaskConical size={20} />, roles: ["Admin", "Super_admin", "Lab Technician", "Reception"] },
+    { name: "Payments", href: "/payments", icon: <FileText size={20} />, roles: ["Admin", "Super_admin", "Cashier"] },
+    { name: "Reports", href: "/reports", icon: <FileText size={20} />, roles: ["Admin", "Super_admin", "Doctor","Cashier"] },
+    { name: "User Management", href: "/users", icon: <Users size={20} />, roles: ["Admin", "Super_admin"] },
+    
   ];
 
   // Filter based on user role provided by Layout

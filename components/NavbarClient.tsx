@@ -62,7 +62,7 @@ export default function NavbarClient({
           role: u.role?.name || u.role || "No Role",
         });
       } catch (err) {
-        console.error("Invalid user data in localStorage");
+        toast.error("User session corrupted.");
       }
     }
   }, []);
@@ -98,7 +98,6 @@ export default function NavbarClient({
       setShowPwdModal(false);
       setOldPassword(""); setNewPassword(""); setConfirmPassword("");
     } catch (err: any) {
-      console.error("Change Password Error:", err);
       toast.error(err.message || "Network error. Check if backend is running.");
     } finally {
       setPwdLoading(false);

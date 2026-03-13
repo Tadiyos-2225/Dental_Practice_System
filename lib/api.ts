@@ -6,7 +6,7 @@ import axios from "axios";
 // ---------------------
 
 // Define the base URL used by both fetch (in Server Components) and Axios (in Client Components)
-export const BASE_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:9000";
+export const BASE_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://192.168.0.199:9000";
 
 // ---------------------
 // 📦 Axios Instance for Client Components

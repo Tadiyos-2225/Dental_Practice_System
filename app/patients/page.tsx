@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Edit, Trash2, Search, Eye, Users, X, Loader2, Upload } from "lucide-react";
+import { Plus, Edit, Trash2, Search, Eye, Users, X, Loader2, Upload, Download } from "lucide-react";
 import api, { BASE_API_URL } from "@/lib/api";
 import toast from "react-hot-toast";
+import * as XLSX from "xlsx";
 import { Pagination } from "@/components/ui/pagination";
 
 interface Patient {
@@ -39,6 +40,7 @@ export default function PatientsPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>("All"); // All | Active | Expired | Pending
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -61,7 +63,7 @@ export default function PatientsPage() {
         const userObj: User = JSON.parse(storedUser);
         setCurrentUser(userObj);
       } catch (err) {
-        console.error("Failed to parse user from localStorage", err);
+        toast.error("User session corrupted.");
       }
     }
   }, []);
@@ -83,7 +85,6 @@ export default function PatientsPage() {
       setPatients(data);
       setCurrentPage(1); // Reset to first page on search
     } catch (error) {
-      console.error("Error fetching patients:", error);
       toast.error("Failed to fetch patients");
       setPatients([]);
     } finally {
@@ -99,9 +100,13 @@ export default function PatientsPage() {
 
   // Paginated Data
   const paginatedPatients = React.useMemo(() => {
+    const filtered = patients.filter(p => {
+      if (statusFilter === "All") return true;
+      return (p.status || "").toLowerCase() === statusFilter.toLowerCase();
+    });
     const start = (currentPage - 1) * pageSize;
-    return patients.slice(start, start + pageSize);
-  }, [patients, currentPage, pageSize]);
+    return filtered.slice(start, start + pageSize);
+  }, [patients, currentPage, pageSize, statusFilter]);
 
   const totalPages = Math.ceil(patients.length / pageSize);
 
@@ -126,7 +131,6 @@ export default function PatientsPage() {
                   setPatients((prev) => prev.filter((p) => p.id !== id));
                   toast.success("🗑️ Patient deleted successfully!");
                 } catch (error: any) {
-                  console.error("Error deleting patient:", error);
                   toast.error(error.response?.data?.message || "Failed to delete patient");
                 }
               }}
@@ -161,17 +165,66 @@ export default function PatientsPage() {
 
     try {
       await api.post(`${BASE_URL}/bulk-upload`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
       });
       toast.success("🎉 Bulk upload successful!", { id: loadingToast });
       fetchPatients();
     } catch (error: any) {
-      console.error("Bulk upload failed:", error);
-      toast.error(error.response?.data?.message || "Bulk upload failed.", { id: loadingToast });
+      let errorMessage = "Bulk upload failed.";
+      
+      if (error.response) {
+        if (error.response.data?.message) {
+          errorMessage = error.response.data.message;
+        } else if (typeof error.response.data === "string") {
+          errorMessage = error.response.data;
+        }
+      } else if (error.request) {
+        // The request was made but no response was received
+        errorMessage = "No response from server. Please check your connection.";
+      } else {
+        errorMessage = error.message || "An unknown error occurred.";
+      }
+      
+      toast.error(errorMessage, { id: loadingToast, duration: 10000 });
     } finally {
       setIsUploading(false);
       if (e.target) e.target.value = ""; // Reset input
     }
+  };
+
+  const downloadTemplate = () => {
+    const templateData = [
+      {
+        "First Name": "John",
+        "Last Name": "Doe",
+        "Phone": "0911223344",
+        "Gender": "Male",
+        "Age": 30,
+        "CardNumber": "C001",
+        "City": "Addis Ababa",
+        "Subcity": "Bole",
+        "HouseNumber": "123",
+      },
+      {
+        "First Name": "Jane",
+        "Last Name": "Smith",
+        "Phone": "0911556677",
+        "Gender": "Female",
+        "Age": 25,
+        "CardNumber": "C002",
+        "City": "Addis Ababa",
+        "Subcity": "Kirkos",
+        "HouseNumber": "456",
+      }
+    ];
+
+    const worksheet = XLSX.utils.json_to_sheet(templateData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Patient Template");
+    XLSX.writeFile(workbook, "Patient_Bulk_Upload_Template.xlsx");
+    toast.success("📥 Template downloaded!");
   };
 
   return (
@@ -190,6 +243,15 @@ export default function PatientsPage() {
               <Users size={18} /> My Patients
             </button>
           )}
+
+          <button
+            onClick={downloadTemplate}
+            className="flex items-center gap-2 bg-white text-gray-600 border border-gray-200 px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-50 transition-all shadow-sm active:scale-95"
+            title="Download Excel Template for Bulk Upload"
+          >
+            <Download size={18} />
+            Download Template
+          </button>
 
           <input
             type="file"
@@ -230,6 +292,16 @@ export default function PatientsPage() {
             <Search size={18} />
           </span>
         </div>
+        <select
+          value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value)}
+          className="bg-gray-50 border-none rounded-lg px-3 py-2 text-sm font-bold text-gray-600 focus:ring-1 focus:ring-brand-blue/20 outline-none"
+        >
+          <option value="All">All Statuses</option>
+          <option value="Active">Active</option>
+          <option value="Expired">Expired</option>
+          <option value="Pending">Pending</option>
+        </select>
         <button
           onClick={clearSearch}
           className="flex items-center gap-2 bg-gray-100 text-gray-600 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-gray-200 transition-colors mr-2"
@@ -316,7 +388,7 @@ export default function PatientsPage() {
 
                         <button
                           onClick={() => router.push(`/patients/edit/${patient.id}`)}
-                          className="text-brand-yellow hover:text-opacity-80 transition-colors p-1"
+                          className="text-brand-black hover:text-opacity-80 transition-colors p-1"
                           title="Edit"
                         >
                           <Edit size={18} />

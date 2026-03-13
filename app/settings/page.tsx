@@ -19,7 +19,7 @@ export default function SettingsPage() {
             try {
                 setUser(JSON.parse(storedUser));
             } catch (e) {
-                console.error("Failed to parse user data");
+                toast.error("User session corrupted.");
             }
         }
     }, []);
