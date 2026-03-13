@@ -9,6 +9,8 @@ import { Service } from "../models/Service";
 import { ILike, Between, In, Repository } from "typeorm";
 import multer from "multer";
 import * as XLSX from "xlsx";
+import fs from "fs";
+import path from "path";
 
 import { AuditLogger } from "../utils/auditLogger";
 
@@ -58,23 +60,49 @@ const getDateRange = (
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const dest = file.fieldname === "excel" ? "uploads/bulk" : "uploads/medical_records";
+    if (!fs.existsSync(dest)) {
+      fs.mkdirSync(dest, { recursive: true });
+    }
     cb(null, dest);
   },
   filename: (req, file, cb) => cb(null, Date.now() + "-" + file.originalname),
 });
 
 const fileFilter = (req: Request, file: Express.Multer.File, cb: any) => {
-  const allowedTypes = [
+  const allowedMimeTypes = [
     "image/jpeg",
     "image/png",
     "application/pdf",
+  ];
+
+  const ext = file.originalname.split('.').pop()?.toLowerCase();
+  const allowedExtensions = ["jpg", "jpeg", "png", "pdf"];
+
+  if (allowedMimeTypes.includes(file.mimetype) || (ext && allowedExtensions.includes(ext))) {
+    cb(null, true);
+  } else {
+    cb(new Error("Invalid file type. Only JPG, PNG, and PDF files are allowed"), false);
+  }
+};
+
+const excelFileFilter = (req: Request, file: Express.Multer.File, cb: any) => {
+  const allowedMimeTypes = [
     "application/vnd.ms-excel",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "text/csv"
   ];
-  if (allowedTypes.includes(file.mimetype)) cb(null, true);
-  else cb(new Error("Invalid file type. Only JPG, PNG, PDF, and Excel are allowed"), false);
+
+  const ext = file.originalname.split('.').pop()?.toLowerCase();
+  const allowedExtensions = ["xls", "xlsx", "csv"];
+
+  if (allowedMimeTypes.includes(file.mimetype) || (ext && allowedExtensions.includes(ext))) {
+    cb(null, true);
+  } else {
+    cb(new Error("Invalid file type. Only Excel (XLS, XLSX) and CSV files are allowed"), false);
+  }
 };
+
+
 
 export const upload = multer({
   storage,
@@ -85,8 +113,16 @@ export const upload = multer({
 export const bulkUpload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 },
-  fileFilter,
-}).any();
+  fileFilter: excelFileFilter,
+}).single("excel");
+
+const normalizeGender = (gender: any): "Male" | "Female" | undefined => {
+  if (!gender) return undefined;
+  const g = String(gender).trim().toLowerCase();
+  if (g === "male" || g === "m") return "Male";
+  if (g === "female" || g === "f") return "Female";
+  return undefined;
+};
 
 export class PatientController {
   static async filterPatientsByPaymentStatus(req: Request, res: Response) {
@@ -145,6 +181,8 @@ export class PatientController {
       if (!firstName || !lastName || !phoneNumber)
         return res.status(400).json({ message: "First name, last name, and phone number are required" });
 
+      const existingPhone = await patientRepo.findOne({ where: { phoneNumber } });
+      if (existingPhone) return res.status(400).json({ message: "A patient with this phone number already exists" });
 
       if (cardNumber) {
         const existingCard = await patientRepo.findOne({ where: { cardNumber } });
@@ -158,22 +196,32 @@ export class PatientController {
         assignedDoctor = doctorUser;
       }
 
+      // Parse uploaded files + any documents field from body
+      const uploadedFiles = (req.files as Express.Multer.File[]) || [];
+      const uploadedUrls = uploadedFiles.map(f => `/uploads/medical_records/${f.filename}`);
+      const bodyDocs = Array.isArray(documents) ? documents : documents ? [documents] : [];
+      const allDocuments = [...bodyDocs, ...uploadedUrls];
+
       const patient = patientRepo.create({
         firstName,
         lastName,
-        gender,
+        gender: normalizeGender(gender),
         phoneNumber,
         email,
         cardNumber,
         city,
         subcity,
         houseNumber,
-        allergies: Array.isArray(allergies) ? allergies : allergies ? [allergies] : undefined,
+        allergies: Array.isArray(allergies)
+          ? allergies
+          : typeof allergies === "string" && allergies.trim()
+          ? allergies.split(",").map((s: string) => s.trim()).filter(Boolean)
+          : undefined,
         medicalHistory,
         dentalHistory,
         assignedDoctor,
         age: age ? parseInt(age) : undefined,
-        documents: Array.isArray(documents) ? documents : documents ? [documents] : undefined,
+        documents: allDocuments.length > 0 ? allDocuments : undefined,
       });
 
       const newPatient = await patientRepo.save(patient);
@@ -206,7 +254,14 @@ export class PatientController {
 
       const patient = await patientRepo.findOne({
         where: { id },
-        relations: ["assignedDoctor", "appointments", "payments", "medicalRecords"],
+        relations: [
+          "assignedDoctor",
+          "appointments",
+          "payments",
+          "payments.requestedService",
+          "payments.requestedService.baseService",
+          "medicalRecords",
+        ],
       });
 
       if (!patient) return res.status(404).json({ message: "Patient not found" });
@@ -237,6 +292,11 @@ export class PatientController {
       const patient = await patientRepo.findOne({ where: { id }, relations: ["assignedDoctor"] });
       if (!patient) return res.status(404).json({ message: "Patient not found" });
 
+      if (phoneNumber && phoneNumber !== patient.phoneNumber) {
+        const existingPhone = await patientRepo.findOne({ where: { phoneNumber } });
+        if (existingPhone) return res.status(400).json({ message: "This phone number is already assigned to another patient" });
+      }
+
       if (cardNumber && cardNumber !== patient.cardNumber) {
         const existingCard = await patientRepo.findOne({ where: { cardNumber } });
         if (existingCard) return res.status(400).json({ message: "Card number already in use" });
@@ -249,20 +309,41 @@ export class PatientController {
         assignedDoctor = doctorUser;
       }
 
+      const {
+        medicalHistory,
+        dentalHistory,
+      } = req.body;
+
+      // Parse allergies from FormData (arrives as comma-separated string)
+      const parsedAllergies: string[] | undefined = Array.isArray(allergies)
+        ? allergies
+        : typeof allergies === "string" && allergies.trim()
+        ? allergies.split(",").map((s: string) => s.trim()).filter(Boolean)
+        : patient.allergies;
+
       Object.assign(patient, {
         firstName,
         lastName,
-        gender,
+        gender: normalizeGender(gender) || patient.gender,
         phoneNumber,
         email,
         cardNumber,
         city,
         subcity,
         houseNumber,
-        allergies: Array.isArray(allergies) ? allergies : patient.allergies,
+        allergies: parsedAllergies,
+        medicalHistory: medicalHistory ?? patient.medicalHistory,
+        dentalHistory:  dentalHistory  ?? patient.dentalHistory,
         assignedDoctor,
         age: age ? parseInt(age) : patient.age,
       });
+
+      // Handle newly uploaded documents
+      const uploadedFiles = (req.files as Express.Multer.File[]) || [];
+      if (uploadedFiles.length > 0) {
+        const newUrls = uploadedFiles.map(f => `/uploads/medical_records/${f.filename}`);
+        patient.documents = [...(patient.documents || []), ...newUrls];
+      }
 
       const updated = await patientRepo.save(patient);
       return res.status(200).json({ message: "Patient updated successfully", patient: { ...updated, status: PatientController.getPatientStatus(updated) } });
@@ -285,27 +366,108 @@ export class PatientController {
     }
   }
   static async bulkUploadPatients(req: Request, res: Response) {
+    console.log("📥 Bulk upload request received");
     try {
-      const files = req.files as Express.Multer.File[];
-      const excelFile = files.find(f => f.fieldname === "excel");
+      const excelFile = req.file;
 
       if (!excelFile) {
-        return res.status(400).json({ message: "No Excel file uploaded" });
+        console.warn("⚠️ No excel file uploaded. Ensure the frontend sends the file with the 'excel' key.");
+        return res.status(400).json({ 
+          success: false,
+          message: "No Excel file uploaded. Please ensure the file is sent with the key 'excel'." 
+        });
       }
 
+      console.log("📄 Processing file:", excelFile.path);
       const workbook = XLSX.readFile(excelFile.path);
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
       const data = XLSX.utils.sheet_to_json(worksheet) as any[];
+
+      if (!data || data.length === 0) {
+        return res.status(400).json({ success: false, message: "Excel file is empty" });
+      }
+
+      // 1. Check for internal duplicates in the Excel file
+      const cardNumbersInFile = data
+        .map(row => (row["CardNumber"] || row["Card"] || "").toString().trim())
+        .filter(Boolean);
+      
+      const internalDuplicates = cardNumbersInFile.filter((item, index) => cardNumbersInFile.indexOf(item) !== index);
+      if (internalDuplicates.length > 0) {
+        return res.status(400).json({ 
+          success: false,
+          message: `Duplicate card numbers found within the file: ${[...new Set(internalDuplicates)].join(", ")}` 
+        });
+      }
+
+      const phoneNumbersInFile = data
+        .map(row => (row["Phone"] || row["PhoneNumber"] || "").toString().trim())
+        .filter(Boolean);
+
+      const phoneDuplicates = phoneNumbersInFile.filter((item, index) => phoneNumbersInFile.indexOf(item) !== index);
+      if (phoneDuplicates.length > 0) {
+        return res.status(400).json({ 
+          success: false,
+          message: `Duplicate phone numbers found within the file: ${[...new Set(phoneDuplicates)].join(", ")}` 
+        });
+      }
+
+      // 2. Check for duplicates against the database
+      if (cardNumbersInFile.length > 0) {
+        const existingPatients = await patientRepo.find({
+          where: { cardNumber: In(cardNumbersInFile) },
+          select: ["cardNumber"]
+        });
+
+        if (existingPatients.length > 0) {
+          const existingCards = existingPatients.map(p => p.cardNumber);
+          return res.status(400).json({ 
+            success: false,
+            message: `The following card numbers already exist in the system: ${existingCards.join(", ")}` 
+          });
+        }
+      }
+
+      if (phoneNumbersInFile.length > 0) {
+        const uniquePhonesInFile = [...new Set(phoneNumbersInFile)];
+        const existingPhones = await patientRepo.find({
+          where: { phoneNumber: In(uniquePhonesInFile) },
+          select: ["phoneNumber"]
+        });
+
+        if (existingPhones.length > 0) {
+          const phones = existingPhones.map(p => p.phoneNumber);
+          return res.status(400).json({ 
+            success: false,
+            message: `The following phone numbers already exist in the system: ${phones.join(", ")}` 
+          });
+        }
+      }
+
+      // 3. Validate required fields in each row
+      const invalidRows = data.filter(row => {
+        const first = row["First Name"] || row["FirstName"];
+        const last = row["Last Name"] || row["LastName"];
+        const phone = row["Phone"] || row["PhoneNumber"];
+        return !first || !last || !phone;
+      });
+
+      if (invalidRows.length > 0) {
+        return res.status(400).json({ 
+          success: false,
+          message: `Some rows are missing required fields (First Name, Last Name, Phone Number). Total invalid rows: ${invalidRows.length}` 
+        });
+      }
 
       const patientsToCreate = data.map(row => {
         return patientRepo.create({
           firstName: row["First Name"] || row["FirstName"],
           lastName: row["Last Name"] || row["LastName"],
           phoneNumber: String(row["Phone"] || row["PhoneNumber"] || ""),
-          gender: row["Gender"],
-          age: row["Age"] ? parseInt(row["Age"]) : undefined,
-          cardNumber: row["CardNumber"] || row["Card"],
+          gender: normalizeGender(row["Gender"]),
+          age: (row["Age"] && !isNaN(Number(row["Age"]))) ? Number(row["Age"]) : undefined,
+          cardNumber: row["CardNumber"] || row["Card"] ? String(row["CardNumber"] || row["Card"]).trim() : undefined,
           city: row["City"],
           subcity: row["Subcity"],
           houseNumber: row["HouseNumber"],
@@ -324,9 +486,21 @@ export class PatientController {
         count: savedPatients.length
       });
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error bulk uploading patients:", error);
-      return res.status(500).json({ message: "Bulk upload failed", error: (error as any).message });
+      let message = "Bulk upload failed";
+      
+      if (error.code === "23505") {
+        message = "Duplicate record found in database. One or more card numbers or phone numbers already exist.";
+      } else if (error.message) {
+        message = `Bulk upload failed: ${error.message}`;
+      }
+
+      return res.status(500).json({ 
+        success: false,
+        message, 
+        error: error.message || "Internal server error" 
+      });
     }
   }
 
@@ -519,7 +693,7 @@ export class PatientController {
 
       const documents = allFiles.map(file => ({
         filename: file.originalname,
-        url: `/uploads/medical_records${file.filename}`,
+        url: `/uploads/medical_records/${file.filename}`,
       }));
 
       const parseJson = (val: any) => {
@@ -691,7 +865,7 @@ export class PatientController {
       });
 
       if (!assignedPatients || assignedPatients.length === 0) {
-        return res.status(404).json({ message: "No patients found for this doctor" });
+        return res.status(200).json([]);
       }
 
 

@@ -4,6 +4,8 @@ import { Appointment } from "./Appointment";
 import { Payment } from "./Payment";
 import { MedicalRecord } from "./MedicalRecord";
 
+export type ServiceType = "Treatment" | "Lab";
+
 @Entity()
 export class Service {
   @PrimaryGeneratedColumn()
@@ -14,6 +16,9 @@ export class Service {
 
   @Column("decimal", { precision: 10, scale: 2 })
   price: number;
+
+  @Column({ type: "varchar", default: "Treatment" })
+  serviceType: ServiceType;
 
   @ManyToOne(() => User, (user) => user.services, { eager: true, nullable: true })
   doctor: User;

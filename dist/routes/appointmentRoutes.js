@@ -1,0 +1,21 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const appointmentController_1 = require("../controllers/appointmentController");
+const appointmentValidation_1 = require("../middleware/appointmentValidation");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const router = (0, express_1.Router)();
+router.use((0, authMiddleware_1.authorize)());
+router.get("/search", appointmentController_1.AppointmentController.getByPatientAttributes);
+router.get("/filter/date", appointmentController_1.AppointmentController.filterByDate);
+router.post("/", appointmentValidation_1.appointmentValidation, appointmentController_1.AppointmentController.create);
+router.get("/", appointmentController_1.AppointmentController.getAll);
+router.put("/:id", appointmentValidation_1.appointmentValidation.map((validation) => validation.optional()), appointmentController_1.AppointmentController.update);
+router.delete("/:id", appointmentController_1.AppointmentController.delete);
+router.get("/today", appointmentController_1.AppointmentController.getToday);
+router.get("/patient/:patientId", appointmentController_1.AppointmentController.getAppointmentsByPatient);
+router.get("/count", appointmentController_1.AppointmentController.getCount);
+router.get("/mine/:doctorId", appointmentController_1.AppointmentController.getMyAppointments);
+router.patch("/check-in/:id", appointmentController_1.AppointmentController.checkIn);
+exports.default = router;
+//# sourceMappingURL=appointmentRoutes.js.map

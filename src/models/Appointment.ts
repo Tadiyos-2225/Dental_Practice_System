@@ -27,6 +27,9 @@ export class Appointment {
   @Column({ default: "Scheduled" })
   checkInStatus: "Scheduled" | "Waiting" | "In-Progress" | "Seen";
 
+  @Column({ nullable: true, type: "text" })
+  notes?: string;
+
   @CreateDateColumn()
   createdAt: Date;
 

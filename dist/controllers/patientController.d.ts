@@ -1,0 +1,30 @@
+import { Request, Response } from "express";
+import { Patient } from "../models/Patient";
+import { Repository } from "typeorm";
+export declare const upload: import("express").RequestHandler<import("express-serve-static-core").ParamsDictionary, any, any, import("qs").ParsedQs, Record<string, any>>;
+export declare const bulkUpload: import("express").RequestHandler<import("express-serve-static-core").ParamsDictionary, any, any, import("qs").ParsedQs, Record<string, any>>;
+export declare class PatientController {
+    static filterPatientsByPaymentStatus(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static activatePatient(patient: Patient, repo: Repository<Patient>): Promise<void>;
+    static getPatientStatus(patient: Patient): "Active" | "Inactive";
+    static createPatient(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getAllPatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getPatientById(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static updatePatient(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static deletePatient(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static bulkUploadPatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getActiveCount(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static renewPatientService(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getByPatientAttributes(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static searchPatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static filterPatientsByRegistrationDate(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static filterPatientsByAppointmentDate(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static addMedicalHistory(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getMedicalHistories(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getMedicalHistoryByPatientId(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getAssignedPatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static uploadMedicalRecordDocument(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getRecord: (req: Request, res: Response) => Promise<Response<any, Record<string, any>>>;
+    static transferPatient(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+}
+export declare const patientRoutes: import("express-serve-static-core").Router;

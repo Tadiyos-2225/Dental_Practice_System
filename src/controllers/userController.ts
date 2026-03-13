@@ -10,14 +10,26 @@ import { RoleEnum } from '../enums/Role_Enums';
 const userRepo = AppDataSource.getRepository(User);
 const roleRepo = AppDataSource.getRepository(Role);
 
+const normalizeStatus = (status: any): 'Active' | 'Pending' | undefined => {
+  if (!status) return undefined;
+  const s = String(status).trim().toLowerCase();
+  if (s === 'active') return 'Active';
+  if (s === 'pending') return 'Pending';
+  return undefined;
+};
+
 export const createUser = async (req: Request, res: Response) => {
   try {
-    const { username, email, password, confirm_password} = req.body;
-    
+    const { username, email, password, confirm_password, status } = req.body;
 
     // 1️⃣ Validate required fields
-    if (!username || !email || !password || !confirm_password ) {
+    if (!username || !email || !password || !confirm_password || !status) {
       return res.status(400).json({ message: 'All fields are required' });
+    }
+
+    const normalizedStatus = normalizeStatus(status);
+    if (!normalizedStatus) {
+      return res.status(400).json({ message: 'Invalid status' });
     }
 
     // 2️⃣ Passwords match validation
@@ -43,7 +55,7 @@ export const createUser = async (req: Request, res: Response) => {
       username,
       email,
       password: hashedPassword,
-      status: 'Pending',
+      status: normalizedStatus,
   
     });
 

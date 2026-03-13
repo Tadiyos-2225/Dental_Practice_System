@@ -1,0 +1,14 @@
+import { User } from "./User";
+import { Appointment } from "./Appointment";
+import { MedicalRecord } from "./MedicalRecord";
+export type ServiceType = "Treatment" | "Lab";
+export declare class Service {
+    id: number;
+    name: string;
+    price: number;
+    serviceType: ServiceType;
+    doctor: User;
+    description?: string;
+    appointments?: Appointment[];
+    medicalRecords?: MedicalRecord[];
+}

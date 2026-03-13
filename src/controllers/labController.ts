@@ -15,7 +15,7 @@ const requestedServiceRepo = AppDataSource.getRepository(RequestedService);
 
 export class LabController {
   // ✅ Create lab result
-  // ✅ Get all pending lab requests
+  // ✅ Get all pending lab requests (only Lab-type services)
   static async getPendingLabRequests(req: Request, res: Response) {
     try {
       const requests = await requestedServiceRepo
@@ -24,7 +24,7 @@ export class LabController {
         .leftJoinAndSelect("medicalRecord.patient", "patient")
         .leftJoinAndSelect("rs.baseService", "baseService")
         .where("rs.status = :status", { status: "Pending" })
-        .andWhere("LOWER(baseService.name) NOT IN (:...adminServices)", { adminServices: ["card renewal", "patient card"] })
+        .andWhere("baseService.serviceType = :type", { type: "Lab" })
         .orderBy("rs.createdAt", "DESC")
         .getMany();
 
@@ -37,7 +37,8 @@ export class LabController {
       });
     }
   }
-  // ✅ Get all completed lab requests
+
+  // ✅ Get all completed lab requests (only Lab-type services)
   static async getCompletedResults(req: Request, res: Response) {
     try {
       const requests = await requestedServiceRepo
@@ -46,7 +47,7 @@ export class LabController {
         .leftJoinAndSelect("medicalRecord.patient", "patient")
         .leftJoinAndSelect("rs.baseService", "baseService")
         .where("rs.status = :status", { status: "Completed" })
-        .andWhere("LOWER(baseService.name) NOT IN (:...adminServices)", { adminServices: ["card renewal", "patient card"] })
+        .andWhere("baseService.serviceType = :type", { type: "Lab" })
         .orderBy("rs.createdAt", "DESC")
         .getMany();
 
@@ -60,7 +61,7 @@ export class LabController {
     }
   }
 
-  // ✅ Get ALL lab requests (no status filter)
+  // ✅ Get ALL lab requests — only Lab-type services (no status filter)
   static async getAllLabResults(req: Request, res: Response) {
     try {
       const requests = await requestedServiceRepo
@@ -68,7 +69,7 @@ export class LabController {
         .innerJoinAndSelect("rs.medicalRecord", "medicalRecord")
         .leftJoinAndSelect("medicalRecord.patient", "patient")
         .leftJoinAndSelect("rs.baseService", "baseService")
-        .where("LOWER(baseService.name) NOT IN (:...adminServices)", { adminServices: ["card renewal", "patient card"] })
+        .andWhere("baseService.serviceType = :type", { type: "Lab" })
         .orderBy("rs.createdAt", "DESC")
         .getMany();
 
@@ -100,9 +101,16 @@ export class LabController {
 
       if (!record) return res.status(404).json({ message: "Medical record not found" });
 
-      // Handle file upload
-      const file = req.file;
-      const fileUrl = file ? `/uploads/lab-results/${file.filename}` : undefined;
+      const files = (req.files as any)?.files as Express.Multer.File[] || [];
+      const singleFile = (req.files as any)?.file?.[0] as Express.Multer.File || (req.file as Express.Multer.File);
+      const allFiles: Express.Multer.File[] = [];
+      if (Array.isArray(files)) allFiles.push(...files);
+      if (singleFile) allFiles.push(singleFile);
+      const documents = allFiles.map(f => ({
+        filename: f.originalname,
+        url: `/uploads/lab-results/${f.filename}`
+      }));
+      const fileUrl = documents[0]?.url;
 
       let updatedService: RequestedService | undefined;
 
@@ -130,6 +138,7 @@ export class LabController {
         laboratoryName,
         labUser: user,
         fileUrl,
+        documents,
         request: updatedService,
       });
 
@@ -252,13 +261,24 @@ export class LabController {
 
       if (!lab) return res.status(404).json({ message: "Lab result not found" });
 
-      const file = req.file;
-      const fileUrl = file ? `/uploads/lab-results/${file.filename}` : undefined;
+      const files = (req.files as any)?.files as Express.Multer.File[] || [];
+      const singleFile = (req.files as any)?.file?.[0] as Express.Multer.File || (req.file as Express.Multer.File);
+      const allFiles: Express.Multer.File[] = [];
+      if (Array.isArray(files)) allFiles.push(...files);
+      if (singleFile) allFiles.push(singleFile);
+      const newDocs = allFiles.map(f => ({
+        filename: f.originalname,
+        url: `/uploads/lab-results/${f.filename}`
+      }));
+      const fileUrl = newDocs[0]?.url;
 
       lab.testName = testName ?? lab.testName;
       lab.result = result ?? lab.result;
       lab.laboratoryName = laboratoryName ?? lab.laboratoryName;
       if (fileUrl) lab.fileUrl = fileUrl;
+      if (newDocs.length > 0) {
+        lab.documents = [...(lab.documents || []), ...newDocs];
+      }
 
       await labResultRepo.save(lab);
 

@@ -15,5 +15,6 @@ router.get("/", ReportController.getReports);
 // Get a specific report by ID
 // router.get("/:id", ReportController.getReportById);
 router.get("/revenue/monthly", ReportController.monthlyRevenue);
+router.get("/payments/summary", ReportController.paymentSummary);
 
 export default router;

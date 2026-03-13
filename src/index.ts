@@ -53,6 +53,27 @@ app.use('/record', recordRoutes);
 app.use('/case-reviews', caseReviewRoutes);
 app.use('/certificates', certificateRoutes);
 app.use('/intake', intakeRoutes);
+
+// Error handler (MUST be after routes)
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  console.error("❌ GLOBAL ERROR CAUGHT:");
+  console.error("- Message:", err.message);
+  console.error("- Code:", err.code);
+  console.error("- Status:", err.status || err.statusCode);
+  console.error("- Method:", req.method);
+  console.error("- URL:", req.originalUrl);
+  if (err.stack) console.error("- Stack:", err.stack);
+  
+  const status = err.status || err.statusCode || 400;
+  const message = err.message || "An unexpected error occurred";
+
+  res.status(status).json({
+    success: false,
+    message: String(message),
+    error: process.env.NODE_ENV === "development" ? (err.stack || String(err)) : (err.code || err.name || "Error")
+  });
+});
+
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({

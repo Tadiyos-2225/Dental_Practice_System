@@ -1,0 +1,23 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const patientController_1 = require("../controllers/patientController");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const router = (0, express_1.Router)();
+router.use((0, authMiddleware_1.authorize)());
+router.get("/search", patientController_1.PatientController.searchPatients);
+router.get("/filter/registration", patientController_1.PatientController.filterPatientsByRegistrationDate);
+router.get("/filter/appointments", patientController_1.PatientController.filterPatientsByAppointmentDate);
+router.get("/filter/payments", patientController_1.PatientController.filterPatientsByPaymentStatus);
+router.get("/count", patientController_1.PatientController.getActiveCount);
+router.post("/bulk-upload", patientController_1.bulkUpload, patientController_1.PatientController.bulkUploadPatients);
+router.post("/", patientController_1.upload, patientController_1.PatientController.createPatient);
+router.get("/", patientController_1.PatientController.getAllPatients);
+router.get("/:id", patientController_1.PatientController.getPatientById);
+router.put("/:id", patientController_1.upload, patientController_1.PatientController.updatePatient);
+router.delete("/:id", patientController_1.PatientController.deletePatient);
+router.put("/:id/renew", patientController_1.PatientController.renewPatientService);
+router.get("/assigned/:doctorId", patientController_1.PatientController.getAssignedPatients);
+router.put("/transfer/:id", patientController_1.PatientController.transferPatient);
+exports.default = router;
+//# sourceMappingURL=patientRoutes.js.map

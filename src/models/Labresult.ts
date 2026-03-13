@@ -42,6 +42,9 @@ export class LabResult {
   @Column({ nullable: true })
   fileUrl?: string;
 
+  @Column("json", { nullable: true })
+  documents?: { filename: string; url: string }[];
+
   @Column({ default: false })
   isViewedByDoctor: boolean;
 

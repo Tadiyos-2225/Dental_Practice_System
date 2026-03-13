@@ -1,0 +1,32 @@
+import { User } from "./User";
+import { Appointment } from "./Appointment";
+import { Payment } from "./Payment";
+import { MedicalRecord } from "./MedicalRecord";
+import { RequestedService } from "./RequestedService";
+export declare class Patient {
+    id: string;
+    firstName: string;
+    lastName: string;
+    gender?: "Male" | "Female";
+    age?: number;
+    phoneNumber: string;
+    cardNumber?: string;
+    email?: string;
+    city?: string;
+    subcity?: string;
+    houseNumber?: string;
+    allergies?: string[];
+    medicalHistory?: string;
+    dentalHistory?: string;
+    serviceEndDate?: Date;
+    assignedDoctor?: User;
+    appointments?: Appointment[];
+    payments?: Payment[];
+    medicalRecords?: MedicalRecord[];
+    labResults?: any;
+    prescriptions?: any;
+    documents?: string[];
+    services: RequestedService[];
+    createdAt: Date;
+    updatedAt: Date;
+}

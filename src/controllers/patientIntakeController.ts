@@ -3,6 +3,25 @@ import { AppDataSource } from "../config/data_source";
 import { PatientIntake } from "../models/PatientIntake";
 import { Patient } from "../models/Patient";
 
+const normalizeContact = (c: any): "Text" | "Call" | "Email" | undefined => {
+    if (!c) return undefined;
+    const v = String(c).toLowerCase();
+    if (v === "text") return "Text";
+    if (v === "call") return "Call";
+    if (v === "email") return "Email";
+    return undefined;
+};
+
+const normalizeReason = (r: any): "Check-up" | "Cleaning" | "Toothache" | "Other" | undefined => {
+    if (!r) return undefined;
+    const v = String(r).toLowerCase();
+    if (v === "check-up") return "Check-up";
+    if (v === "cleaning") return "Cleaning";
+    if (v === "toothache") return "Toothache";
+    if (v === "other") return "Other";
+    return undefined;
+};
+
 export const createOrUpdateIntake = async (req: Request, res: Response) => {
     try {
         const { patientId, ...intakeData } = req.body;
@@ -16,6 +35,9 @@ export const createOrUpdateIntake = async (req: Request, res: Response) => {
 
         if (intakeData.lastDentalVisit === "") intakeData.lastDentalVisit = null;
         if (intakeData.hospitalizationYear === "") intakeData.hospitalizationYear = null;
+
+        intakeData.preferredContact = normalizeContact(intakeData.preferredContact);
+        intakeData.reasonForVisit = normalizeReason(intakeData.reasonForVisit);
 
         let intake = await intakeRepo.findOne({ where: { patient: { id: patientId } } });
 

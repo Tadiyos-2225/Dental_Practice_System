@@ -17,7 +17,7 @@ export class PaymentController {
   /** 🧾 Create a new payment and update remaining balance */
   static async create(req: Request, res: Response) {
     try {
-      const { patientId, requestedServiceId, serviceId, amountPaid, method, bankName } = req.body;
+      const { patientId, requestedServiceId, serviceId, amountPaid, method, bankName, discount } = req.body;
 
       if (!patientId || (!requestedServiceId && !serviceId) || !amountPaid) {
         return res.status(400).json({ message: "Missing required fields" });
@@ -61,6 +61,15 @@ export class PaymentController {
         return res.status(404).json({ message: "Patient or requested service not found" });
       }
 
+      // 🏷️ Apply discount to the RequestedService if provided
+      if (discount !== undefined && discount !== null) {
+        const discountAmount = Number(discount);
+        if (!isNaN(discountAmount) && discountAmount >= 0) {
+          requestedService.discount = discountAmount;
+          await requestedServiceRepo.save(requestedService);
+        }
+      }
+
       const serviceCost = Number(requestedService.baseService.price);
       const amount = Number(amountPaid);
 
@@ -70,7 +79,8 @@ export class PaymentController {
       });
 
       const totalPreviouslyPaid = previousPayments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
-      const remainingBalanceAfterThis = Math.max(serviceCost - (totalPreviouslyPaid + amount), 0);
+      const discountAmount = Number(requestedService.discount || 0);
+      const remainingBalanceAfterThis = Math.max((serviceCost - discountAmount) - (totalPreviouslyPaid + amount), 0);
 
       const newPayment = paymentRepo.create({
         patient,
@@ -306,7 +316,8 @@ export class PaymentController {
       });
 
       const totalPreviouslyPaid = previousPayments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
-      payment.remainingBalance = Math.max(serviceCost - (totalPreviouslyPaid + payment.amountPaid), 0);
+      const discountAmount = Number(payment.requestedService.discount || 0);
+      payment.remainingBalance = Math.max((serviceCost - discountAmount) - (totalPreviouslyPaid + payment.amountPaid), 0);
 
       await paymentRepo.save(payment);
 

@@ -24,7 +24,7 @@ export class MedicalController {
       const {
         patientId, doctorId, description, prescribedMedicine, dosage, serviceIds, discounts, urgency, toothData,
         chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination,
-        medications, treatmentPlan
+        medications, treatmentPlan, procedures
       } = req.body;
 
       const uploadedFiles = req.files as Express.Multer.File[];
@@ -54,7 +54,7 @@ export class MedicalController {
             patient,
             baseService: s,
             status: "Pending",
-            payment_status: "Pending",
+            payment_status: "Unpaid",
             paid_balance: 0,
             due_balance: Math.max(Number(s.price) - serviceDiscount, 0),
             discount: serviceDiscount,
@@ -75,7 +75,7 @@ export class MedicalController {
               patient,
               baseService: s,
               status: "Pending",
-              payment_status: "Pending",
+              payment_status: "Unpaid",
               paid_balance: 0,
               due_balance: Number(s.price),
               discount: 0,
@@ -86,30 +86,46 @@ export class MedicalController {
         }
       }
 
-      if (requestedServices.length > 0) {
-        await requestedServiceRepo.save(requestedServices);
-      }
+      const normalize = (v: any) => {
+        if (typeof v === 'string') {
+          const trimmed = v.trim();
+          return trimmed.length ? trimmed : null;
+        }
+        return v ?? null;
+      };
 
       const record = medicalRepo.create({
         patient,
         doctor,
-        services: requestedServices,
-        description,
-        chiefComplaint,
-        historyOfPresentIllness,
-        pastMedicalHistory,
-        pastDentalHistory,
-        extraOralExamination,
-        intraOralExamination,
+        services: [],
+        description: normalize(description),
+        chiefComplaint: normalize(chiefComplaint),
+        historyOfPresentIllness: normalize(historyOfPresentIllness),
+        pastMedicalHistory: normalize(pastMedicalHistory),
+        pastDentalHistory: normalize(pastDentalHistory),
+        extraOralExamination: normalize(extraOralExamination),
+        intraOralExamination: normalize(intraOralExamination),
         prescribedMedicine,
         dosage,
         medications: typeof medications === 'string' ? JSON.parse(medications) : medications,
         treatmentPlan: parsedTreatmentPlan,
+        procedures: typeof procedures === 'string' ? JSON.parse(procedures) : procedures,
         toothData: typeof toothData === 'string' ? JSON.parse(toothData) : toothData,
         documents: filePaths
       });
 
       const savedRecord = await medicalRepo.save(record);
+
+      // Link requested services to this record and persist
+      if (requestedServices.length > 0) {
+        for (const rs of requestedServices) {
+          rs.medicalRecord = savedRecord;
+          rs.patient = patient;
+        }
+        await requestedServiceRepo.save(requestedServices);
+        savedRecord.services = requestedServices;
+        await medicalRepo.save(savedRecord);
+      }
 
       // ✅ Automatically complete today's In-Progress appointment if no labs are requested
       try {
@@ -128,8 +144,9 @@ export class MedicalController {
         });
 
         if (appointment) {
-          // If no labs requested, the visit is done
-          if (requestedServices.length === 0) {
+          // If no Lab-type services are requested, the visit is done immediately
+          const hasLabServices = requestedServices.some(rs => rs.baseService.serviceType === "Lab");
+          if (!hasLabServices) {
             appointment.status = "Completed";
             appointment.checkInStatus = "Seen";
             await appointmentRepo.save(appointment);
@@ -139,9 +156,28 @@ export class MedicalController {
         console.error("Failed to sync appointment status:", apptErr);
       }
 
+      // ✅ Create Follow-up Appointment if requested (no service required)
+      try {
+        const { followUpDate } = req.body as any;
+        if (followUpDate) {
+          const appointmentRepo = AppDataSource.getRepository(Appointment);
+          const followUpAppt = appointmentRepo.create({
+            patient,
+            appointmentDate: new Date(followUpDate),
+            status: "Pending",
+            checkInStatus: "Scheduled",
+            doctorUser: doctor
+          });
+          await appointmentRepo.save(followUpAppt);
+        }
+      } catch (followUpErr) {
+        console.error("Failed to create follow-up appointment:", followUpErr);
+      }
+
       if (requestedServices.length > 0) {
+        // Only create LabResult entries for Lab-type services
         const labRequests = requestedServices
-          .filter(rs => !["Card Renewal", "Patient Card"].includes(rs.baseService.name || ""))
+          .filter(rs => rs.baseService.serviceType === "Lab")
           .map(rs =>
             labResultRepo.create({
               medicalRecord: savedRecord,
@@ -154,6 +190,39 @@ export class MedicalController {
         if (labRequests.length > 0) {
           await labResultRepo.save(labRequests);
         }
+      }
+
+      // ✅ Create Requested Services from Procedures (Performed Today)
+      try {
+        const procList = typeof procedures === 'string' ? JSON.parse(procedures) : (procedures || []);
+        if (Array.isArray(procList) && procList.length > 0) {
+          for (const p of procList) {
+            if (!p?.name) continue;
+            const base = await serviceRepo.findOne({ where: { name: p.name, serviceType: "Treatment" } });
+            if (!base) continue;
+            const exists = await requestedServiceRepo.findOne({
+              where: { patient: { id: patient.id }, baseService: { id: base.id }, medicalRecord: { id: savedRecord.id } },
+              relations: ["baseService", "medicalRecord", "patient"]
+            });
+            if (exists) continue;
+            const desiredCost = Number(p.cost ?? base.price);
+            const discount = Math.max(Number(base.price) - desiredCost, 0);
+            const rs = requestedServiceRepo.create({
+              patient,
+              baseService: base,
+              medicalRecord: savedRecord,
+              status: "Completed",
+              payment_status: "Unpaid",
+              paid_balance: 0,
+              due_balance: Math.max(desiredCost, 0),
+              discount,
+              urgency: "Routine",
+            });
+            await requestedServiceRepo.save(rs);
+          }
+        }
+      } catch (procErr) {
+        console.error("Failed to create requested services from procedures:", procErr);
       }
 
       return res.status(201).json({
@@ -195,7 +264,7 @@ export class MedicalController {
     const {
       description, prescribedMedicine, dosage, serviceIds, discounts, toothData,
       chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination,
-      medications, treatmentPlan
+      medications, treatmentPlan, procedures
     } = req.body;
 
     try {
@@ -205,16 +274,24 @@ export class MedicalController {
       });
       if (!record) return res.status(404).json({ message: "Record not found" });
 
-      if (description !== undefined) record.description = description;
-      if (chiefComplaint !== undefined) record.chiefComplaint = chiefComplaint;
-      if (historyOfPresentIllness !== undefined) record.historyOfPresentIllness = historyOfPresentIllness;
-      if (pastMedicalHistory !== undefined) record.pastMedicalHistory = pastMedicalHistory;
-      if (pastDentalHistory !== undefined) record.pastDentalHistory = pastDentalHistory;
-      if (extraOralExamination !== undefined) record.extraOralExamination = extraOralExamination;
-      if (intraOralExamination !== undefined) record.intraOralExamination = intraOralExamination;
+      const normalize = (v: any) => {
+        if (typeof v === 'string') {
+          const trimmed = v.trim();
+          return trimmed.length ? trimmed : null;
+        }
+        return v ?? null;
+      };
+      if (description !== undefined) record.description = normalize(description);
+      if (chiefComplaint !== undefined) record.chiefComplaint = normalize(chiefComplaint);
+      if (historyOfPresentIllness !== undefined) record.historyOfPresentIllness = normalize(historyOfPresentIllness);
+      if (pastMedicalHistory !== undefined) record.pastMedicalHistory = normalize(pastMedicalHistory);
+      if (pastDentalHistory !== undefined) record.pastDentalHistory = normalize(pastDentalHistory);
+      if (extraOralExamination !== undefined) record.extraOralExamination = normalize(extraOralExamination);
+      if (intraOralExamination !== undefined) record.intraOralExamination = normalize(intraOralExamination);
       if (prescribedMedicine !== undefined) record.prescribedMedicine = prescribedMedicine;
       if (dosage !== undefined) record.dosage = dosage;
-      if (medications !== undefined) record.medications = typeof medications === 'string' ? JSON.parse(medications) : medications;
+    if (medications !== undefined) record.medications = typeof medications === 'string' ? JSON.parse(medications) : medications;
+    if (procedures !== undefined) record.procedures = typeof procedures === 'string' ? JSON.parse(procedures) : procedures;
 
       if (treatmentPlan !== undefined) {
         const parsedTreatmentPlan = typeof treatmentPlan === 'string' ? JSON.parse(treatmentPlan) : treatmentPlan;
@@ -229,23 +306,29 @@ export class MedicalController {
           const newPlannedServiceIds = newPlannedItems.map((i: any) => i.serviceId);
           const plannedServicesData = await serviceRepo.findBy({ id: In(newPlannedServiceIds) });
 
-          const newRequestedServices = plannedServicesData.map(s => requestedServiceRepo.create({
-            patient: record.patient,
-            baseService: s,
-            status: "Pending",
-            payment_status: "Pending",
-            paid_balance: 0,
-            due_balance: Number(s.price),
-            discount: 0,
-            urgency: "Routine",
-          }));
+          const newRequestedServices = plannedServicesData.map(s => {
+            const itm = newPlannedItems.find((i: any) => i.serviceId === s.id) || {};
+            const planDiscount = Number(itm.discount || 0);
+            const taken = Boolean(itm.taken);
+            return requestedServiceRepo.create({
+              patient: record.patient,
+              baseService: s,
+              medicalRecord: record,
+              status: taken ? "Completed" : "Pending",
+              payment_status: "Unpaid",
+              paid_balance: 0,
+              due_balance: Math.max(Number(s.price) - planDiscount, 0),
+              discount: planDiscount,
+              urgency: "Routine",
+            });
+          });
 
           await requestedServiceRepo.save(newRequestedServices);
           record.services = [...(record.services || []), ...newRequestedServices];
 
-          // Also create lab requests for these new services
+          // Only create LabResult entries for Lab-type services
           const labRequests = newRequestedServices
-            .filter(rs => !["Card Renewal", "Patient Card"].includes(rs.baseService.name || ""))
+            .filter(rs => rs.baseService.serviceType === "Lab")
             .map(rs => labResultRepo.create({
               medicalRecord: record,
               patient: record.patient,
@@ -256,6 +339,28 @@ export class MedicalController {
 
           if (labRequests.length > 0) {
             await labResultRepo.save(labRequests);
+          }
+        }
+
+        // Sync discounts/status to already-requested services from plan
+        if (Array.isArray(parsedTreatmentPlan) && record.services?.length) {
+          let changed = false;
+          for (const item of parsedTreatmentPlan) {
+            if (!item?.serviceId) continue;
+            const rs = record.services.find(s => s.baseService?.id === item.serviceId);
+            if (!rs) continue;
+            const planDiscount = Number(item.discount || 0);
+            const taken = Boolean(item.taken);
+            const newDue = Math.max(Number(rs.baseService?.price || rs.due_balance) - planDiscount, 0);
+            if (rs.discount !== planDiscount || rs.status !== (taken ? "Completed" : rs.status) || rs.due_balance !== newDue) {
+              rs.discount = planDiscount;
+              rs.due_balance = newDue;
+              if (taken) rs.status = "Completed";
+              changed = true;
+            }
+          }
+          if (changed) {
+            await requestedServiceRepo.save(record.services);
           }
         }
 
@@ -279,28 +384,63 @@ export class MedicalController {
         const requestedServices = originalServices.map(s => {
           const serviceDiscount = Number(parsedDiscounts[s.id] || 0);
           return requestedServiceRepo.create({
-            patient: record.patient, // Ensure patient is linked
+            patient: record.patient,
             baseService: s,
+            medicalRecord: record,
             status: "Pending",
-            payment_status: "Pending",
+            payment_status: "Unpaid",
             paid_balance: 0,
             due_balance: Math.max(Number(s.price) - serviceDiscount, 0),
             discount: serviceDiscount
           });
         });
         await requestedServiceRepo.save(requestedServices);
-        record.services = requestedServices;
+        record.services = [...(record.services || []), ...requestedServices];
+      }
+
+      // ✅ Create Requested Services from Procedures (Performed Today)
+      try {
+        const procList = typeof record.procedures === 'string' ? JSON.parse(record.procedures as any) : (record.procedures || []);
+        if (Array.isArray(procList) && procList.length > 0) {
+          const toCreate: RequestedService[] = [];
+          for (const p of procList) {
+            if (!p?.name) continue;
+            const base = await serviceRepo.findOne({ where: { name: p.name, serviceType: "Treatment" } });
+            if (!base) continue;
+            const exists = (record.services || []).some(s => s.baseService?.id === base.id);
+            if (exists) continue;
+            const desiredCost = Number(p.cost ?? base.price);
+            const discount = Math.max(Number(base.price) - desiredCost, 0);
+            toCreate.push(requestedServiceRepo.create({
+              patient: record.patient,
+              baseService: base,
+              medicalRecord: record,
+              status: "Completed",
+              payment_status: "Unpaid",
+              paid_balance: 0,
+              due_balance: Math.max(desiredCost, 0),
+              discount,
+              urgency: "Routine",
+            }));
+          }
+          if (toCreate.length > 0) {
+            await requestedServiceRepo.save(toCreate);
+            record.services = [...(record.services || []), ...toCreate];
+          }
+        }
+      } catch (procErr) {
+        console.error("Failed to create requested services from procedures:", procErr);
       }
 
       const updatedRecord = await medicalRepo.save(record);
 
       if (serviceIds) {
         const parsedServiceIds = typeof serviceIds === 'string' ? JSON.parse(serviceIds) : serviceIds;
-        // Create lab requests for the newly added services, excluding admin ones
+        // Only create LabResult entries for Lab-type services
         const labRequests = updatedRecord.services?.filter(s =>
           s.status === "Pending" &&
           parsedServiceIds.includes(s.baseService.id) &&
-          !["Card Renewal", "Patient Card"].includes(s.baseService.name || "")
+          s.baseService.serviceType === "Lab"
         ).map(rs =>
           labResultRepo.create({
             medicalRecord: updatedRecord,

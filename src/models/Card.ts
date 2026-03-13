@@ -15,7 +15,7 @@ export class Card {
   @Column("decimal", { precision: 10, scale: 2 })
   price: number;
 
-  @ManyToOne(() => User, (user) => user.serviceId, { eager: true, nullable: true })
+  @ManyToOne(() => User, (user) => user.services, { eager: true, nullable: true })
   doctor: User; 
 
   @Column({ default: "Pending" })

@@ -27,8 +27,8 @@ const upload = multer({ storage: storage });
 router.use(authorize());
 
 router.get("/pending", LabController.getPendingLabRequests);
-router.post("/", upload.single("file"), LabController.createLabResult);
-router.put("/:id", upload.single("file"), LabController.updateLabResult);
+router.post("/", upload.fields([{ name: "file", maxCount: 1 }, { name: "files", maxCount: 10 }]), LabController.createLabResult);
+router.put("/:id", upload.fields([{ name: "file", maxCount: 1 }, { name: "files", maxCount: 10 }]), LabController.updateLabResult);
 router.get("/patient/:patientId", LabController.getLabResultsByPatient);
 router.get("/stats/unviewed/:doctorId", LabController.getUnviewedCount);
 router.patch("/mark-viewed/:id", LabController.markAsViewed);

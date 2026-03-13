@@ -19,10 +19,10 @@ router.get('/activedoctors', getActiveDoctorCount);
 router.get('/search',searchUsers);
 router.get('/', getUsers);
 router.post('/', createUser);
-router.put('/:id',authorize(["Admin","Super_admin"]), updateUser);
-router.delete('/:id', authorize(["Admin","Super_admin"]),deleteUser);
+router.put('/:id',authorize(["Admin","Super_Admin"]), updateUser);
+router.delete('/:id', authorize(["Admin","Super_Admin"]),deleteUser);
 router.get('/:id',getUserById);
-router.put('/:id/change_role',authorize(["Admin","Super_admin"]),changeUserRole);
+router.put('/:id/change_role',authorize(["Admin","Super_Admin"]),changeUserRole);
 
 
 export default router;

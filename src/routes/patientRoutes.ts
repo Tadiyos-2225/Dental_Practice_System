@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { PatientController, bulkUpload } from "../controllers/patientController";
+import { PatientController, bulkUpload, upload } from "../controllers/patientController";
 import { authorize } from "../middleware/authMiddleware";
 
 const router = Router();
@@ -12,11 +12,11 @@ router.get("/filter/appointments", PatientController.filterPatientsByAppointment
 router.get("/filter/payments", PatientController.filterPatientsByPaymentStatus);
 router.get("/count", PatientController.getActiveCount);
 router.post("/bulk-upload", bulkUpload, PatientController.bulkUploadPatients);
-router.post("/", PatientController.createPatient);
+router.post("/",upload, PatientController.createPatient);
 router.get("/", PatientController.getAllPatients);
 
 router.get("/:id", PatientController.getPatientById);
-router.put("/:id", PatientController.updatePatient);
+router.put("/:id", upload, PatientController.updatePatient);
 router.delete("/:id", PatientController.deletePatient);
 router.put("/:id/renew", PatientController.renewPatientService);
 router.get("/assigned/:doctorId", PatientController.getAssignedPatients);

@@ -15,28 +15,32 @@ export class AppointmentController {
   // ----------------------------------------------------------------------------------------
   static async create(req: Request, res: Response) {
     try {
-      const { patientId, serviceId, appointmentDate, status, checkInStatus } = req.body;
+      const { patientId, serviceId, appointmentDate, status, checkInStatus, notes } = req.body;
 
       const patient = await patientRepo.findOne({
         where: { id: patientId },
         relations: ["assignedDoctor"],
       });
 
-      const service = await serviceRepo.findOneBy({ id: serviceId });
-
-      if (!patient || !service) {
-        return res
-          .status(400)
-          .json({ message: "Invalid patient or service ID provided." });
+      let service: Service | null = null;
+      if (serviceId) {
+        service = await serviceRepo.findOneBy({ id: serviceId });
+        if (!service) {
+          return res.status(400).json({ message: "Invalid service ID provided." });
+        }
+      }
+      if (!patient) {
+        return res.status(400).json({ message: "Invalid patient ID provided." });
       }
 
       const appointment = appointmentRepo.create({
         patient,
-        service,
+        service: service || undefined,
         appointmentDate: new Date(appointmentDate),
         status: status || "Pending",
         checkInStatus: checkInStatus || "Scheduled",
-        checkInTime: checkInStatus === "Waiting" ? new Date() : undefined
+        checkInTime: checkInStatus === "Waiting" ? new Date() : undefined,
+        notes: notes || undefined,
       });
 
       const saved = await appointmentRepo.save(appointment);
@@ -103,7 +107,12 @@ export class AppointmentController {
 
       const appointments = await appointmentRepo.find({
         where: { patient: { id: In(patientIds) } },
-        relations: ["patient", "service", "assignedDoctor"],
+        relations: {
+          patient: {
+            assignedDoctor: true,
+          },
+          service: true,
+        },
         order: { appointmentDate: "DESC" },
       });
 
@@ -134,7 +143,12 @@ export class AppointmentController {
             new Date(endDate as string)
           ),
         },
-        relations: ["patient", "service", "assignedDoctor"],
+        relations: {
+          patient: {
+            assignedDoctor: true,
+          },
+          service: true,
+        },
         order: { appointmentDate: "DESC" },
       });
 
@@ -184,7 +198,6 @@ export class AppointmentController {
         }
 
         updateData.patient = patient;
-        updateData.assignedDoctor = patient.assignedDoctor || null;
         delete updateData.patientId;
       }
 
@@ -210,7 +223,12 @@ export class AppointmentController {
 
       const updated = await appointmentRepo.findOne({
         where: { id: idToUpdate },
-        relations: ["patient", "service", "assignedDoctor"],
+        relations: {
+          patient: {
+            assignedDoctor: true,
+          },
+          service: true,
+        },
       });
 
       return res.json({
@@ -339,6 +357,7 @@ export class AppointmentController {
       return res.json(appointments);
     } catch (error) {
       console.error("Error fetching doctor appointments:", error);
+      return res.status(500).json({ message: "Internal server error" });
     }
   }
 
@@ -349,6 +368,11 @@ export class AppointmentController {
     try {
       const { id } = req.params;
       const { status } = req.body; // Waiting | In-Progress | Seen
+
+      const validStatuses = ["Scheduled", "Waiting", "In-Progress", "Seen"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid check-in status" });
+      }
 
       const appointment = await appointmentRepo.findOne({
         where: { id: Number(id) },

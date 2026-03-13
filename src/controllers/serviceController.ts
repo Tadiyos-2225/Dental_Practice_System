@@ -22,7 +22,10 @@ export class ServiceController {
 
   async getAll(req: Request, res: Response) {
     try {
-      const services = await serviceRepo.find();
+      const { serviceType } = req.query;
+      const where: any = {};
+      if (serviceType) where.serviceType = serviceType;
+      const services = await serviceRepo.find({ where });
       return res.json(services);
     } catch (error) {
       console.error("Error fetching services:", error);
