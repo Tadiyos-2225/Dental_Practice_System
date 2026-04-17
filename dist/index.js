@@ -8,6 +8,8 @@ const http_1 = require("http");
 const dotenv_1 = __importDefault(require("dotenv"));
 const cors_1 = __importDefault(require("cors"));
 const data_source_1 = require("./config/data_source");
+const roleSeeder_1 = require("./seed/roleSeeder");
+const userSeeder_1 = require("./seed/userSeeder");
 // import { seedCardServices } from './seed/cardServiceSeeder';
 const userRoutes_1 = __importDefault(require("./routes/userRoutes"));
 const authRoutes_1 = __importDefault(require("./routes/authRoutes"));
@@ -24,6 +26,7 @@ const medicalCertificateRoutes_1 = __importDefault(require("./routes/medicalCert
 const patientIntakeRoutes_1 = __importDefault(require("./routes/patientIntakeRoutes"));
 const path_1 = __importDefault(require("path"));
 const notificationHandler_1 = require("./sockets/notificationHandler");
+const cardServiceSeeder_1 = require("./seed/cardServiceSeeder");
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const server = (0, http_1.createServer)(app);
@@ -75,15 +78,16 @@ app.use((req, res) => {
         message: 'Route not found',
     });
 });
-const PORT = process.env.PORT || 9000;
+const PORT = Number(process.env.PORT) || 9000;
+const HOST = process.env.HOST || 'localhost';
 data_source_1.AppDataSource.initialize()
     .then(async () => {
     console.log('✅ Database connected successfully');
-    // await seedRoles();
-    // await seedUsers();
-    // await seedCardServices();
-    server.listen(PORT, () => {
-        console.log(`🚀 Server running on http://localhost:${PORT}`);
+    await (0, roleSeeder_1.seedRoles)();
+    await (0, userSeeder_1.seedUsers)();
+    await (0, cardServiceSeeder_1.seedCardServices)();
+    server.listen(PORT, HOST, () => {
+        console.log(`🚀 Server running on http://${HOST}:${PORT}`);
     });
 })
     .catch((err) => {

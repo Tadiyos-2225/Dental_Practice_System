@@ -21,6 +21,7 @@ import certificateRoutes from './routes/medicalCertificateRoutes';
 import intakeRoutes from './routes/patientIntakeRoutes';
 import path from 'path';
 import { initSocketServer } from './sockets/notificationHandler';
+import { seedCardServices } from './seed/cardServiceSeeder';
 dotenv.config();
 
 const app = express();
@@ -82,18 +83,19 @@ app.use((req, res) => {
   });
 });
 
-const PORT = process.env.PORT || 9000;
+const PORT = Number(process.env.PORT) || 9000;
+const HOST = process.env.HOST || 'localhost';
 
 AppDataSource.initialize()
   .then(async () => {
     console.log('✅ Database connected successfully');
-    // await seedRoles();
-    // await seedUsers();
-    // await seedCardServices();
+    await seedRoles();
+    await seedUsers();
+  await seedCardServices();
 
 
-    server.listen(PORT, () => {
-      console.log(`🚀 Server running on http://localhost:${PORT}`);
+    server.listen(PORT, HOST, () => {
+      console.log(`🚀 Server running on http://${HOST}:${PORT}`);
     });
   })
   .catch((err) => {

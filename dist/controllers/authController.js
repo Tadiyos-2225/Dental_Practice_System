@@ -132,7 +132,7 @@ exports.changePassword = changePassword;
 const resetPasswordToDefault = async (req, res) => {
     try {
         const { userId } = req.params; // /auth/reset-default/:userId
-        const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || "Admin123!";
+        const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || "Password@123";
         // Find user
         const user = await userRepo_1.userRepo.findOne({ where: { id: userId } });
         if (!user)

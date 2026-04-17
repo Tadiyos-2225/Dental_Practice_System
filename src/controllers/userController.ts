@@ -23,14 +23,11 @@ export const createUser = async (req: Request, res: Response) => {
     const { username, email, password, confirm_password, status } = req.body;
 
     // 1️⃣ Validate required fields
-    if (!username || !email || !password || !confirm_password || !status) {
+    if (!username || !email || !password || !confirm_password) {
       return res.status(400).json({ message: 'All fields are required' });
     }
 
-    const normalizedStatus = normalizeStatus(status);
-    if (!normalizedStatus) {
-      return res.status(400).json({ message: 'Invalid status' });
-    }
+    const normalizedStatus = normalizeStatus(status) || 'Pending';
 
     // 2️⃣ Passwords match validation
     if (password !== confirm_password) {
@@ -39,7 +36,7 @@ export const createUser = async (req: Request, res: Response) => {
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-    return res.status(400).json({ message: 'Invalid email format' });
+      return res.status(400).json({ message: 'Invalid email format' });
     }
 
     // 3️⃣ Check if user already exists
@@ -56,7 +53,7 @@ export const createUser = async (req: Request, res: Response) => {
       email,
       password: hashedPassword,
       status: normalizedStatus,
-  
+
     });
 
     await userRepo.save(user);
@@ -80,8 +77,8 @@ export const createUser = async (req: Request, res: Response) => {
     });
   }
 };
-export const getUsers= async (req: Request, res: Response)=>{
-try {
+export const getUsers = async (req: Request, res: Response) => {
+  try {
     const userRepo = AppDataSource.getRepository(User);
 
     const users = await userRepo.find({
@@ -97,11 +94,11 @@ try {
 
 
     res.status(200).json({
-        message: 'User fetched successfully',
-        users
+      message: 'User fetched successfully',
+      users
     });
-  
-    
+
+
 
   } catch (error) {
     console.error('❌ Error fetching users:', error);
@@ -109,8 +106,8 @@ try {
   }
 };
 
-export const deleteUser= async (req: Request, res: Response)=>{
-    const userId = req.params.id;
+export const deleteUser = async (req: Request, res: Response) => {
+  const userId = req.params.id;
 
   try {
     const userRepo = AppDataSource.getRepository(User);
@@ -129,11 +126,11 @@ export const deleteUser= async (req: Request, res: Response)=>{
   }
 };
 
-export const updateUser= async (req: Request, res: Response)=>{
- 
- const userId = req.params.id;
- const { username, email } = req.body;
- 
+export const updateUser = async (req: Request, res: Response) => {
+
+  const userId = req.params.id;
+  const { username, email } = req.body;
+
   try {
     const userRepo = AppDataSource.getRepository(User);
 
@@ -142,13 +139,13 @@ export const updateUser= async (req: Request, res: Response)=>{
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
-   //  1️⃣ Validate required fields
-    if (!username || !email ) {
+    //  1️⃣ Validate required fields
+    if (!username || !email) {
       return res.status(400).json({ message: 'All fields are required' });
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-    return res.status(400).json({ message: 'Invalid email format' });
+      return res.status(400).json({ message: 'Invalid email format' });
     }
 
     // 3️⃣ Check if user already exists
@@ -162,20 +159,21 @@ export const updateUser= async (req: Request, res: Response)=>{
     // Update fields if provided
     if (username) user.username = username;
     if (email) user.email = email;
-    
+
 
 
     const updatedUser = await userRepo.save(user);
     res.status(200).json({
-    message:'User Updated Successfully'  ,  updatedUser});
+      message: 'User Updated Successfully', updatedUser
+    });
   } catch (error) {
     console.error('❌ Error updating user:', error);
     res.status(500).json({ message: 'Internal server error' });
-}
-  
+  }
+
 };
-export const getUserById= async (req: Request, res: Response)=>{
-    const userId = req.params.id;
+export const getUserById = async (req: Request, res: Response) => {
+  const userId = req.params.id;
 
   try {
     const userRepo = AppDataSource.getRepository(User);
@@ -186,9 +184,10 @@ export const getUserById= async (req: Request, res: Response)=>{
       return res.status(404).json({ message: 'User not found.' });
     }
 
-    res.status(200).json({ message: 'User fetched successfully.' ,
-      user:{
-         id: user.id,
+    res.status(200).json({
+      message: 'User fetched successfully.',
+      user: {
+        id: user.id,
         username: user.username,
         email: user.email,
         status: user.status,
@@ -264,30 +263,30 @@ export const changeUserRole = async (req: Request, res: Response) => {
   }
 }
 export const getDoctors = async (req: Request, res: Response) => {
-    try {
-        const doctors = await userRepo.find({
-            where: { role: { name: RoleEnum.DOCTOR } },
-            relations: ["role"],
-            select: ["id", "username", "status"],
-            order: { username: "ASC" }
-        });
+  try {
+    const doctors = await userRepo.find({
+      where: { role: { name: RoleEnum.DOCTOR } },
+      relations: ["role"],
+      select: ["id", "username", "status"],
+      order: { username: "ASC" }
+    });
 
-        return res.status(200).json(doctors);
+    return res.status(200).json(doctors);
 
-    } catch (error) {
-        console.error("Error fetching doctors:", error);
-        return res.status(500).json({
-            message: "Server error while fetching doctor list.",
-        });
-    }
+  } catch (error) {
+    console.error("Error fetching doctors:", error);
+    return res.status(500).json({
+      message: "Server error while fetching doctor list.",
+    });
+  }
 };
- export const getActiveDoctorCount = async (req: Request, res: Response) => {
+export const getActiveDoctorCount = async (req: Request, res: Response) => {
   try {
     const count = await userRepo.count({
       where: {
-        status: "Active",           
+        status: "Active",
         role: {
-          name:RoleEnum.DOCTOR        
+          name: RoleEnum.DOCTOR
         }
       }
     });

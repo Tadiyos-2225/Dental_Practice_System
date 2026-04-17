@@ -26,13 +26,10 @@ const createUser = async (req, res) => {
     try {
         const { username, email, password, confirm_password, status } = req.body;
         // 1️⃣ Validate required fields
-        if (!username || !email || !password || !confirm_password || !status) {
+        if (!username || !email || !password || !confirm_password) {
             return res.status(400).json({ message: 'All fields are required' });
         }
-        const normalizedStatus = normalizeStatus(status);
-        if (!normalizedStatus) {
-            return res.status(400).json({ message: 'Invalid status' });
-        }
+        const normalizedStatus = normalizeStatus(status) || 'Pending';
         // 2️⃣ Passwords match validation
         if (password !== confirm_password) {
             return res.status(400).json({ message: 'Passwords do not match' });
@@ -165,7 +162,8 @@ const getUserById = async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: 'User not found.' });
         }
-        res.status(200).json({ message: 'User fetched successfully.',
+        res.status(200).json({
+            message: 'User fetched successfully.',
             user: {
                 id: user.id,
                 username: user.username,

@@ -146,7 +146,7 @@ export const changePassword = async (req: Request, res: Response) => {
 export const resetPasswordToDefault = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params; // /auth/reset-default/:userId
-    const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || "Admin123!";
+    const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || "Password@123";
 
     // Find user
     const user = await userRepo.findOne({ where: { id: userId } });
@@ -204,7 +204,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
 };
 
 // ✅ RESET PASSWORD — POST /auth/reset-password
-export const resetPassword = async (req: Request, res: Response) => {
+export const resetPassword = async (req: Request, res: Response) => { 
   try {
     const { token, newPassword, confirmPassword } = req.body;
 
