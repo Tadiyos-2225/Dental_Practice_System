@@ -121,12 +121,7 @@ export default function NavbarClient({
           <button className="hidden md:block p-2 hover:bg-white/10 rounded-lg transition-colors text-gray-400 hover:text-white" onClick={toggleCollapse} aria-label="Toggle sidebar collapse">
             <ChevronsLeft size={20} className={sidebarOpen ? "" : "rotate-180 transition-transform"} />
           </button>
-          <div className="flex items-center gap-2">
-            <div className="text-brand-blue">
-              <ChevronsLeft size={24} className="-rotate-45" />
-            </div>
-            <h1 className="font-bold text-xl tracking-tight uppercase">Seben <span className="text-brand-blue">Dental Clinic</span></h1>
-          </div>
+
         </div>
 
         <div className="relative">

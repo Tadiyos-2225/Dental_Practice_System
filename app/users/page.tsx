@@ -176,7 +176,7 @@ export default function UserManagementPage() {
         const res = await authFetch(`${BASE_API_URL}/users`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData)
+          body: JSON.stringify({ ...formData, status: "Active" })
         });
         if (!res.ok) throw new Error("Creation failed");
         const data = await res.json();

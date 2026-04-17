@@ -61,6 +61,12 @@ interface MedicalRecord {
   createdAt: string;
   doctor?: { username?: string };
 }
+
+interface DentalGap {
+  teeth: number[];
+  type: 'Single' | 'Multiple';
+  location: string;
+}
 interface LabResult {
   id: number;
   testName: string;
@@ -1117,12 +1123,79 @@ function RecordCard({ record }: { record: MedicalRecord }) {
             </div>
           )}
 
-          {/* Tooth Chart Data */}
+          {/* Tooth Chart Data (Detail) */}
           {record.toothData && Object.keys(record.toothData).length > 0 && (
-            <div className="border-t border-slate-50 pt-6">
-              <p className="text-[10px] font-black uppercase text-slate-400 mb-4 tracking-widest flex items-center gap-2">
-                <Stethoscope size={12} style={{ color: C.accent }} /> Dental Chart Data
-              </p>
+            <div className="border-t border-slate-50 pt-6 space-y-6">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest flex items-center gap-2">
+                  <Stethoscope size={12} style={{ color: C.accent }} /> Dental Chart Data
+                </p>
+              </div>
+
+              {/* Professional Gap Analysis Summary */}
+              {(() => {
+                const gaps: DentalGap[] = [];
+                // Permanent teeth (1-32) and Primary teeth (51-85)
+                const adultTeeth = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+                const childTeeth = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65, 85, 84, 83, 82, 81, 71, 72, 73, 74, 75];
+
+                // Determine which set to use based on what's in toothData
+                const usedTeeth = Object.keys(record.toothData).some(k => parseInt(k) > 50) ? childTeeth : adultTeeth;
+
+                let currentGap: number[] = [];
+
+                const flushGap = () => {
+                  if (currentGap.length > 0) {
+                    const t = currentGap[0];
+                    let loc = "Unknown";
+                    if (t <= 8 || (t >= 51 && t <= 55)) loc = 'Upper Right';
+                    else if (t <= 16 || (t >= 61 && t <= 65)) loc = 'Upper Left';
+                    else if (t <= 24 || (t >= 81 && t <= 85)) loc = 'Lower Left';
+                    else if (t <= 32 || (t >= 71 && t <= 75)) loc = 'Lower Right';
+
+                    gaps.push({ teeth: [...currentGap], type: currentGap.length === 1 ? 'Single' : 'Multiple', location: loc });
+                    currentGap = [];
+                  }
+                };
+
+                usedTeeth.forEach(t => {
+                  const state = record.toothData?.[String(t)];
+                  // Check for both string status and object property
+                  const isMissing = (typeof state === 'string' && (state === 'Missing' || state === 'Extracted')) ||
+                    (typeof state === 'object' && state !== null && (state.Missing || state.Extracted));
+
+                  if (isMissing) {
+                    currentGap.push(t);
+                  } else {
+                    flushGap();
+                  }
+                });
+                flushGap();
+
+                if (gaps.length === 0) return null;
+
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {gaps.map((gap, i) => (
+                      <div key={i} className="p-4 bg-slate-900 rounded-2xl border border-slate-800 shadow-sm">
+                        <div className="flex justify-between items-center mb-2">
+                          <span className="text-[9px] font-black px-2 py-0.5 bg-blue/20 text-blue-400 rounded uppercase tracking-tighter">
+                            {gap.location}
+                          </span>
+                        </div>
+                        <h4 className="text-xs font-black text-white">
+                          {gap.type} tooth gap (Teeth {gap.teeth.join(', ')})
+                        </h4>
+                        <p className="text-[10px] font-bold text-slate-400 mt-2 leading-relaxed">
+                          Edentulous space identified. Restoration suggested to prevent bone loss and drifting.
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {/* Individual Tooth States */}
               <div className="flex flex-wrap gap-2">
                 {Object.entries(record.toothData).map(([tooth, state]: [string, any]) => {
                   if (!state || (typeof state === "object" && !Object.values(state).some(Boolean))) return null;

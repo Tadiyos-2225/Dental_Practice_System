@@ -4,7 +4,8 @@ import React, { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import {
   ChevronLeft, Save, Loader2, User, MapPin, ClipboardList, HeartPulse,
-  Plus, X, UploadCloud, CheckCircle2, Stethoscope, Info, AlertCircle, Calendar,
+  Plus, X, UploadCloud, CheckCircle2, Stethoscope, Info, AlertCircle,
+  Activity
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../lib/api";
@@ -105,37 +106,41 @@ const defaultIntake = {
 /*  MAIN COMPONENT                                                      */
 /* ================================================================== */
 
-export default function PatientFullFormPage() {
+interface PatientFormProps {
+  patientId?: string;
+  initialData?: any;
+}
+
+export default function PatientFullFormPage({ patientId: propId, initialData }: PatientFormProps) {
   const router    = useRouter();
   const params    = useParams();
-  const patientId = params?.id as string | undefined;
+  const patientId = propId || (params?.id as string | undefined);
 
-  const [loading,              setLoading]              = useState(false);
-  const [fetching,             setFetching]             = useState(false);
-  const [showIntake,           setShowIntake]           = useState(false);
-  const [doctors,              setDoctors]              = useState<any[]>([]);
-  const [services,             setServices]             = useState<{ id: number; name: string; price: number }[]>([]);
-  const [patientAppointments,  setPatientAppointments]  = useState<any[]>([]);
-  const [attachments,          setAttachments]          = useState<File[]>([]);
-  const [errors,               setErrors]               = useState<Record<string, string>>({});
-  const [apptData,             setApptData]             = useState({ serviceId: "", appointmentDate: "", notes: "" });
+  const [loading,     setLoading]     = useState(false);
+  const [fetching,    setFetching]    = useState(false);
+  const [showIntake,  setShowIntake]  = useState(false);
+  const [doctors,     setDoctors]     = useState<any[]>([]);
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [errors,      setErrors]      = useState<Record<string, string>>({});
 
   const [formData, setFormData] = useState({
-    firstName:        "",
-    lastName:         "",
-    gender:           "Male",
-    age:              "",
-    phoneNumber:      "",
-    email:            "",
-    cardNumber:       "",
-    city:             "Addis Ababa",
-    subcity:          "",
-    houseNumber:      "",
-    allergies:        "",
-    medicalHistory:   "",
-    dentalHistory:    "",
-    assignedDoctorId: "",
-    intake: { ...defaultIntake },
+    firstName:        initialData?.firstName        ?? "",
+    lastName:         initialData?.lastName         ?? "",
+    gender:           initialData?.gender           ?? "Male",
+    age:              initialData?.age?.toString()  ?? "",
+    phoneNumber:      initialData?.phoneNumber      ?? "",
+    email:            initialData?.email            ?? "",
+    cardNumber:       initialData?.cardNumber       ?? "",
+    city:             initialData?.city             ?? "Addis Ababa",
+    subcity:          initialData?.subcity          ?? "",
+    houseNumber:      initialData?.houseNumber      ?? "",
+    allergies: Array.isArray(initialData?.allergies)
+      ? initialData?.allergies.join(", ")
+      : initialData?.allergies ?? "",
+    medicalHistory:   initialData?.medicalHistory   ?? "",
+    dentalHistory:    initialData?.dentalHistory    ?? "",
+    assignedDoctorId: initialData?.assignedDoctor?.id ?? "",
+    intake: { ...defaultIntake, ...(initialData?.intake || {}) },
   });
 
   /* ---------------------------------------------------------------- */
@@ -145,19 +150,16 @@ export default function PatientFullFormPage() {
   useEffect(() => {
     const init = async () => {
       try {
-        const [docRes, svcRes] = await Promise.all([
-          api.get(`/users/doctors`),
-          api.get(`/services`),
-        ]);
+        const docRes = await api.get(`/users/doctors`);
         setDoctors(docRes.data);
-        setServices(svcRes.data);
 
-        if (patientId) {
+        // If we have patientId but NO initialData, then fetch.
+        // If we HAVE initialData, we already initialized state (or we could sync it here).
+        if (patientId && !initialData) {
           setFetching(true);
-          const [patRes, intakeRes, apptRes] = await Promise.allSettled([
+          const [patRes, intakeRes] = await Promise.allSettled([
             api.get(`/patients/${patientId}`),
             api.get(`/intake/patient/${patientId}`),
-            api.get(`/appointments/patient/${patientId}`),
           ]);
 
           if (patRes.status === "fulfilled") {
@@ -189,10 +191,6 @@ export default function PatientFullFormPage() {
               ...prev,
               intake: { ...prev.intake, ...intakeRes.value.data },
             }));
-          }
-
-          if (apptRes.status === "fulfilled") {
-            setPatientAppointments(apptRes.value.data || []);
           }
         }
       } catch {
@@ -228,11 +226,7 @@ export default function PatientFullFormPage() {
     const newErrors: Record<string, string> = {};
     if (!formData.firstName.trim())   newErrors.firstName   = "First name is required";
     if (!formData.lastName.trim())    newErrors.lastName    = "Last name is required";
-    if (!formData.phoneNumber.trim()) {
-      newErrors.phoneNumber = "Phone number is required";
-    } else if (!/^\d{10,15}$/.test(formData.phoneNumber.trim().replace(/\s/g, ""))) {
-      newErrors.phoneNumber = "Invalid phone number format (10-15 digits)";
-    }
+    if (!formData.phoneNumber.trim()) newErrors.phoneNumber = "Phone number is required";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -279,23 +273,6 @@ export default function PatientFullFormPage() {
         } catch {
           // Intake save failure is non-blocking
           toast.error("Patient saved but intake data could not be saved");
-        }
-      }
-
-      /* Step 3 — Schedule Appointment if date provided */
-      if (pid && apptData.appointmentDate) {
-        try {
-          await api.post(`/appointments`, {
-            patientId: pid,
-            ...(apptData.serviceId && { serviceId: Number(apptData.serviceId) }),
-            appointmentDate: apptData.appointmentDate,
-            notes:           apptData.notes || undefined,
-            status:          "Pending",
-            checkInStatus:   "Scheduled",
-          });
-          toast.success("Appointment scheduled successfully");
-        } catch {
-          toast.error("Patient saved but appointment could not be scheduled");
         }
       }
 
@@ -505,99 +482,6 @@ export default function PatientFullFormPage() {
                   ))}
                 </div>
               )}
-            </Card>
-
-            {/* ── Appointment Scheduling ── */}
-            <Card title="Schedule Appointment" icon={<Calendar size={18} />}>
-              {/* Upcoming appointments list */}
-              {patientAppointments.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-black uppercase text-slate-400 ml-1">Upcoming / Recent</p>
-                  {patientAppointments.slice(0, 4).map((a: any) => (
-                    <div
-                      key={a.id}
-                      className="flex items-center justify-between bg-slate-50 rounded-2xl px-4 py-3 gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-slate-700 truncate">
-                          {a.service?.name || "General Visit"}
-                        </p>
-                        <p className="text-[10px] text-slate-400 font-medium">
-                          {new Date(a.appointmentDate).toLocaleString("en-US", {
-                            month: "short", day: "numeric",
-                            hour: "2-digit", minute: "2-digit",
-                          })}
-                        </p>
-                        {a.notes && (
-                          <p className="text-[9px] text-slate-400 italic mt-0.5 truncate">{a.notes}</p>
-                        )}
-                      </div>
-                      <span
-                        className={`shrink-0 text-[9px] font-black px-3 py-1 rounded-full uppercase tracking-wider ${
-                          a.status === "Completed"  ? "bg-green-50 text-green-600" :
-                          a.status === "Cancelled"  ? "bg-red-50 text-red-500"    :
-                          a.status === "InProgress" ? "bg-yellow-50 text-yellow-600" :
-                          "bg-blue-50 text-blue-600"
-                        }`}
-                      >
-                        {a.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* New appointment form */}
-              <div className="space-y-4 pt-2">
-                <p className="text-[10px] font-black uppercase text-slate-400 ml-1">
-                  {apptData.appointmentDate ? "✓ Will be scheduled on save" : "New appointment (optional)"}
-                </p>
-
-                {/* Service */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Service</label>
-                  <select
-                    value={apptData.serviceId}
-                    onChange={e => setApptData(prev => ({ ...prev, serviceId: e.target.value }))}
-                    className="border-2 border-slate-100 p-4 rounded-2xl bg-white text-sm font-bold outline-none focus:border-red-500 transition-all"
-                  >
-                    <option value="">Select Service (optional)</option>
-                    {services.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Date & Time */}
-                <Input
-                  label="Date & Time"
-                  name="appt_date"
-                  value={apptData.appointmentDate}
-                  type="datetime-local"
-                  onChange={e => setApptData(prev => ({ ...prev, appointmentDate: e.target.value }))}
-                />
-
-                {/* Notes */}
-                <TextArea
-                  label="Appointment Notes"
-                  name="appt_notes"
-                  value={apptData.notes}
-                  onChange={e => setApptData(prev => ({ ...prev, notes: e.target.value }))}
-                  rows={2}
-                />
-
-                {apptData.appointmentDate && (
-                  <button
-                    type="button"
-                    onClick={() => setApptData({ serviceId: "", appointmentDate: "", notes: "" })}
-                    className="flex items-center gap-2 text-[10px] font-black uppercase text-slate-400 hover:text-red-500 transition-colors"
-                  >
-                    <X size={12} /> Clear appointment
-                  </button>
-                )}
-              </div>
             </Card>
           </div>
         </main>
