@@ -15,6 +15,8 @@ import {
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import Odontogram, { ToothData, ToothStatus, ToothSurfaceStatus } from "@/components/DentalCharting/Odontogram";
+import { ConsultationProvider, useConsultation } from "@/components/Clinical/ConsultationContext";
+import ClinicalDashboard from "@/components/Clinical/ClinicalDashboard";
 
 // ================= TYPES =================
 interface VitalSigns {
@@ -176,9 +178,20 @@ interface Patient {
   appointments?: Appointment[];
 }
 
-export default function AssignedPatientsPage() {
+function AssignedPatientsPage() {
   const { doctorId } = useParams();
   const router = useRouter();
+
+  const {
+    formData,
+    setFormData,
+    activeSection: activeConsultSection,
+    setActiveSection: setActiveConsultSection,
+    activeSubSection: activeConsultSubSection,
+    setActiveSubSection: setActiveConsultSubSection,
+    resetForm: contextResetForm,
+    setChartChecklist
+  } = useConsultation();
 
   // ================= STATE =================
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -209,37 +222,9 @@ export default function AssignedPatientsPage() {
   const [isReassigning, setIsReassigning] = useState(false);
   const [isSendingToWaiting, setIsSendingToWaiting] = useState(false);
 
-  const [formData, setFormData] = useState({
-    description: "",
-    medicine: "",
-    dosage: "",
-    selectedServices: [] as number[],
-    discounts: {} as Record<number, number>,
-    files: [] as File[],
-    urgency: "Routine" as "Routine" | "Urgent" | "Emergency",
-    followUpDate: "",
-    followUpServiceId: "",
-    toothData: {} as ToothData,
-    chiefComplaint: "",
-    historyOfPresentIllness: "",
-    pastMedicalHistory: "",
-    pastDentalHistory: "",
-    extraOralExamination: "",
-    intraOralExamination: "",
-    medications: [] as { drug: string, dosage: string }[],
-    vitalSigns: { bp: "", pulse: "", temp: "", rr: "", spo2: "", weight: "", height: "", bmi: "" } as VitalSigns,
-    procedures: [] as Procedure[],
-    treatmentPlan: [] as TreatmentPlanItem[],
-  });
-
-  const [activeConsultSection, setActiveConsultSection] = useState<string>("diagnostic");
-  const [activeConsultSubSection, setActiveConsultSubSection] = useState<"today" | "plan">("today");
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [transferDoctorId, setTransferDoctorId] = useState("");
   const [isTransferring, setIsTransferring] = useState(false);
-  const [chartChecklist, setChartChecklist] = useState<string[]>([]);
-  const [chartChecklistInput, setChartChecklistInput] = useState("");
-  const [activeChartBookmark, setActiveChartBookmark] = useState<string | null>(null);
 
   const [isCertificateModalOpen, setIsCertificateModalOpen] = useState(false);
   const [certificateData, setCertificateData] = useState({
@@ -2162,1058 +2147,222 @@ export default function AssignedPatientsPage() {
               );
             })()}
 
-            <form onSubmit={handleFormSubmit} className="flex-1 flex flex-col overflow-hidden">
-              <div className="flex-1 flex overflow-hidden">
-                {/* Side Navigation */}
-                <div className="w-64 bg-gray-50 border-r border-gray-100 flex flex-col shrink-0">
-                  <div className="p-6">
-                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4">Clinical Actions</h3>
-                    <div className="space-y-1">
-                      {[
-                        { id: 'diagnostic', label: 'Diagnostic', icon: ClipboardCheck },
-                        { id: 'chart', label: 'Patient Chart', icon: ClipboardListIcon },
-                        { id: 'vitals', label: 'Vital Signs', icon: HeartPulse },
-                        { id: 'procedures', label: 'Procedures & Planning', icon: Syringe },
-                        { id: 'prescriptions', label: 'Prescriptions', icon: PillIcon },
-                        { id: 'attachments', label: 'Attachments', icon: UploadCloudIcon },
-                        { id: 'urgency', label: 'Visit Urgency', icon: ActivityIcon },
-                        { id: 'appointment', label: 'Set Appointment', icon: CalendarCheckIcon },
-                        { id: 'lab', label: 'Lab Requests', icon: FlaskConical },
-                      ].map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setActiveConsultSection(item.id)}
-                          className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all ${activeConsultSection === item.id ? 'bg-gray-900 text-white shadow-lg shadow-black/10 scale-105' : 'text-gray-500 hover:bg-gray-100'}`}
-                        >
-                          <item.icon size={16} />
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Main Content Area */}
-                <div className="flex-1 overflow-y-auto p-12 custom-scrollbar scroll-smooth">
-                  {activeConsultSection === 'diagnostic' && (
-                    <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                        <div className="space-y-3">
-                          <label className="text-xs font-black text-gray-500 uppercase tracking-widest">Chief Complaint</label>
-                          <textarea
-                            placeholder="Patient's primary reason for visiting..."
-                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl min-h-[120px] focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-medium transition-all"
-                            required
-                            value={formData.chiefComplaint || ""}
-                            onChange={e => setFormData({ ...formData, chiefComplaint: e.target.value })}
-                          />
-                        </div>
-                        <div className="space-y-3">
-                          <label className="text-xs font-black text-gray-500 uppercase tracking-widest">History of Present Illness (HPI)</label>
-                          <textarea
-                            placeholder="Details about the current illness..."
-                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl min-h-[120px] focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-medium transition-all"
-                            required
-                            value={formData.historyOfPresentIllness || ""}
-                            onChange={e => setFormData({ ...formData, historyOfPresentIllness: e.target.value })}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-8 border-t border-gray-50">
-                        <div className="space-y-3">
-                          <label className="text-xs font-black text-gray-500 uppercase tracking-widest">Past Medical History</label>
-                          <textarea
-                            placeholder="Relevant past medical conditions..."
-                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl min-h-[100px] focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-medium transition-all"
-                            value={formData.pastMedicalHistory || ""}
-                            onChange={e => setFormData({ ...formData, pastMedicalHistory: e.target.value })}
-                          />
-                        </div>
-                        <div className="space-y-3">
-                          <label className="text-xs font-black text-gray-500 uppercase tracking-widest">Past Dental History</label>
-                          <textarea
-                            placeholder="Previous dental treatments/issues..."
-                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl min-h-[100px] focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-medium transition-all"
-                            value={formData.pastDentalHistory || ""}
-                            onChange={e => setFormData({ ...formData, pastDentalHistory: e.target.value })}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-8 border-t border-gray-50">
-                        <div className="space-y-3">
-                          <label className="text-xs font-black text-gray-500 uppercase tracking-widest">Extra-Oral Examination</label>
-                          <textarea
-                            placeholder="Findings from external examination..."
-                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl min-h-[100px] focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-medium transition-all"
-                            value={formData.extraOralExamination || ""}
-                            onChange={e => setFormData({ ...formData, extraOralExamination: e.target.value })}
-                          />
-                        </div>
-                        <div className="space-y-3">
-                          <label className="text-xs font-black text-gray-500 uppercase tracking-widest">Intra-Oral Examination</label>
-                          <textarea
-                            placeholder="Findings from internal oral examination..."
-                            className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl min-h-[100px] focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-medium transition-all"
-                            value={formData.intraOralExamination || ""}
-                            onChange={e => setFormData({ ...formData, intraOralExamination: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {activeConsultSection === 'chart' && (
-                    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      {/* Header */}
-                      <div className="space-y-1">
-                        <h3 className="text-2xl font-black text-gray-900">Electronic Odontogram</h3>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select teeth to record pathology or treatment</p>
-                      </div>
-
-                      {/* Bookmark Tabs */}
-                      <div className="flex gap-2 flex-wrap">
-                        {['BPA Free Fillings', '3M Clinpro Sealant', 'Fluoride Varnish', 'Stainless Steel Crowns'].map(bm => (
-                          <button
-                            key={bm}
-                            type="button"
-                            onClick={() => setActiveChartBookmark(activeChartBookmark === bm ? null : bm)}
-                            className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${activeChartBookmark === bm ? 'bg-gray-900 text-white border-gray-900 shadow-lg shadow-black/10' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-900 hover:text-gray-900'}`}
-                          >
-                            {bm}
-                          </button>
-                        ))}
-                        {activeChartBookmark && (
-                          <div className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-600 animate-in fade-in">
-                            📌 <strong>{activeChartBookmark}</strong> — This bookmark is active for the current session.
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 2-Column Dashboard (Odontogram | History & Checklist) */}
-                      <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-8 items-start">
-
-                        {/* Left: Odontogram (Primary Focus) */}
-                        <div className="bg-white border border-gray-100 rounded-3xl shadow-sm p-6 xl:p-10 sticky top-0">
-                          <Odontogram
-                            data={formData.toothData}
-                            onChange={(newData) => setFormData({ ...formData, toothData: newData })}
-                          />
-                        </div>
-
-                        {/* Right Sidebar: Patient History & Check List */}
-                        <div className="flex flex-col gap-6 w-full">
-
-                          {/* Patient History */}
-                          <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex flex-col">
-                            <div className="p-4 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
-                              <ClipboardListIcon size={14} className="text-gray-400" />
-                              <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Patient History</h4>
-                            </div>
-                            <div className="divide-y divide-gray-50 max-h-64 overflow-y-auto custom-scrollbar">
-                              {(creatingForPatient?.medicalRecords && creatingForPatient.medicalRecords.length > 0) ? (
-                                [...creatingForPatient.medicalRecords]
-                                  .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-                                  .slice(0, 10)
-                                  .map((rec: any) => (
-                                    <div key={rec.id} className="p-4 hover:bg-gray-50 transition-all cursor-default">
-                                      <p className="text-xs font-bold text-gray-900 mb-1">{rec.description || rec.chiefComplaint || 'Clinical Visit'}</p>
-                                      <div className="flex justify-between items-center mt-1">
-                                        <p className="text-[10px] font-bold text-gray-400">{new Date(rec.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
-                                        <p className="text-[9px] font-black text-gray-900 uppercase bg-gray-100 px-2 py-0.5 rounded mr-1">Dr. {rec.doctor?.username || 'Attending'}</p>
-                                      </div>
-                                      {rec.procedures && rec.procedures.length > 0 && (
-                                        <div className="mt-2 flex flex-wrap gap-1.5">
-                                          {rec.procedures.slice(0, 2).map((p: any, i: number) => (
-                                            <span key={i} className="px-2 py-1 bg-gray-100 text-gray-600 rounded-md text-[9px] font-black">{p.name}</span>
-                                          ))}
-                                          {rec.procedures.length > 2 && (
-                                            <span className="text-[9px] text-gray-400 font-bold px-1">+{rec.procedures.length - 2} more</span>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-                                  ))
-                              ) : (
-                                <div className="p-10 text-center flex flex-col items-center gap-3">
-                                  <div className="h-10 w-10 bg-gray-50 rounded-full flex items-center justify-center">
-                                    <StethoscopeIcon size={16} className="text-gray-300" />
-                                  </div>
-                                  <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">No prior history</p>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Check List */}
-                          <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden flex flex-col flex-1">
-                            <div className="p-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
-                              <div className="flex items-center gap-2">
-                                <ClipboardCheck size={14} className="text-gray-400" />
-                                <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Treatment Check List</h4>
-                              </div>
-                              <span className="text-[9px] font-black text-gray-900 bg-gray-100 px-2.5 py-1 rounded-full">{chartChecklist.length}</span>
-                            </div>
-
-                            <div className="flex-1 divide-y divide-gray-50 max-h-64 overflow-y-auto custom-scrollbar">
-                              {chartChecklist.length > 0 ? chartChecklist.map((item, idx) => (
-                                <div key={idx} className="p-4 flex items-start gap-3 group hover:bg-gray-50 transition-all">
-                                  <div className="mt-0.5 w-4 h-4 rounded border-2 border-gray-300 flex-shrink-0 group-hover:border-gray-900 transition-colors cursor-pointer" onClick={() => setChartChecklist(chartChecklist.filter((_, i) => i !== idx))} />
-                                  <p className="flex-1 text-xs font-bold text-gray-700 leading-snug">{item}</p>
-                                  <button
-                                    type="button"
-                                    onClick={() => setChartChecklist(chartChecklist.filter((_, i) => i !== idx))}
-                                    className="text-gray-300 hover:text-red transition-colors opacity-0 group-hover:opacity-100 p-1"
-                                  >
-                                    <XIcon size={14} />
-                                  </button>
-                                </div>
-                              )) : (
-                                <div className="p-10 text-center flex flex-col items-center gap-3">
-                                  <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">List is empty</p>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="p-4 bg-gray-50/50 border-t border-gray-100 flex gap-2">
-                              <input
-                                type="text"
-                                placeholder="Add new item..."
-                                value={chartChecklistInput}
-                                onChange={e => setChartChecklistInput(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter' && chartChecklistInput.trim()) {
-                                    setChartChecklist([...chartChecklist, chartChecklistInput.trim()]);
-                                    setChartChecklistInput('');
-                                    e.preventDefault();
-                                  }
-                                }}
-                                className="flex-1 bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-bold outline-none focus:ring-4 focus:ring-brand-blue/10 focus:border-brand-blue transition-all"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (chartChecklistInput.trim()) {
-                                    setChartChecklist([...chartChecklist, chartChecklistInput.trim()]);
-                                    setChartChecklistInput('');
-                                  }
-                                }}
-                                className="px-4 py-2.5 bg-brand-blue text-white rounded-xl text-[10px] font-black hover:bg-opacity-90 transition-all hover:scale-105 shadow-sm shadow-brand-blue/20"
-                              >
-                                <PlusIcon size={14} />
-                              </button>
-                            </div>
-                          </div>
-
-                        </div>
-
-                      </div>
-                    </div>
-                  )}
-
-
-                  {activeConsultSection === 'vitals' && (
-                    <div className="max-w-3xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="space-y-1">
-                        <h3 className="text-2xl font-black text-gray-900">Vital Signs</h3>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Record current physical baseline</p>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
-                        {[
-                          { label: 'Blood Pressure', key: 'bp', placeholder: '120/80', unit: 'mmHg' },
-                          { label: 'Pulse Rate', key: 'pulse', placeholder: '72', unit: 'bpm' },
-                          { label: 'Temperature', key: 'temp', placeholder: '36.5', unit: '°C' },
-                          { label: 'Respiration Rate', key: 'rr', placeholder: '16', unit: 'bpm' },
-                          { label: 'SpO2', key: 'spo2', placeholder: '98', unit: '%' },
-                          { label: 'Weight', key: 'weight', placeholder: '70', unit: 'kg' },
-                          { label: 'Height', key: 'height', placeholder: '175', unit: 'cm' },
-                          { label: 'BMI', key: 'bmi', placeholder: '22.9', unit: '' },
-                        ].map(vital => (
-                          <div key={vital.key} className="space-y-2">
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex justify-between">
-                              {vital.label} <span className="text-gray-400">{vital.unit}</span>
-                            </label>
-                            <input
-                              type="text"
-                              placeholder={vital.placeholder}
-                              value={(formData.vitalSigns as any)[vital.key]}
-                              onChange={e => setFormData({
-                                ...formData,
-                                vitalSigns: { ...formData.vitalSigns, [vital.key]: e.target.value }
-                              })}
-                              className="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-black transition-all"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {activeConsultSection === 'procedures' && (
-                    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="flex flex-col gap-6">
-                        <div className="space-y-1">
-                          <h3 className="text-2xl font-black text-gray-900">Clinical Work & Planning</h3>
-                          <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Manage procedures performed today and plan future treatments</p>
-                        </div>
-
-                        <div className="flex bg-gray-100 p-1 rounded-xl w-fit">
-                          <button
-                            type="button"
-                            onClick={() => setActiveConsultSubSection("today")}
-                            className={`px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeConsultSubSection === "today" ? "bg-white text-gray-900 shadow-sm" : "text-gray-400 hover:text-gray-600"}`}
-                          >
-                            Performed Today
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveConsultSubSection("plan")}
-                            className={`px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeConsultSubSection === "plan" ? "bg-white text-gray-900 shadow-sm" : "text-gray-400 hover:text-gray-600"}`}
-                          >
-                            Future Treatment Plan
-                          </button>
-                        </div>
-                      </div>
-
-                      {activeConsultSubSection === "today" ? (
-                        <div className="space-y-6">
-                          <div className="flex justify-between items-center">
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Procedures Completed This Session</h4>
-                            <button
-                              type="button"
-                              onClick={() => setFormData({
-                                ...formData,
-                                procedures: [...formData.procedures, { name: "", notes: "", cost: 0, date: new Date().toISOString() }]
-                              })}
-                              className="px-5 py-2.5 bg-gray-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:scale-105 transition-all shadow-sm shadow-black/10"
-                            >
-                              <PlusIcon size={14} /> Add Procedure
-                            </button>
-                          </div>
-
-                          <div className="space-y-4">
-                            {formData.procedures.map((p, idx) => (
-                              <div key={idx} className="p-6 bg-gray-50 border border-gray-100 rounded-2xl grid grid-cols-1 md:grid-cols-12 gap-6 relative group">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const newProcs = [...formData.procedures];
-                                    newProcs.splice(idx, 1);
-                                    setFormData({ ...formData, procedures: newProcs });
-                                  }}
-                                  className="absolute -top-2 -right-2 bg-white h-8 w-8 rounded-full border border-gray-100 text-gray-400 hover:text-gray-900 transition-all shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100"
-                                >
-                                  <Trash2Icon size={14} />
-                                </button>
-
-                                <div className="md:col-span-4 space-y-2">
-                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Select From Catalog</label>
-                                  <select
-                                    className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-xs font-bold appearance-none"
-                                    value={services.find(s => s.name === p.name)?.id || ""}
-                                    onChange={e => {
-                                      const service = services.find(s => s.id === parseInt(e.target.value));
-                                      const newProcs = [...formData.procedures];
-                                      newProcs[idx] = {
-                                        ...newProcs[idx],
-                                        name: service?.name || "",
-                                        cost: service?.price || 0
-                                      };
-                                      setFormData({ ...formData, procedures: newProcs });
-                                    }}
-                                  >
-                                    <option value="">Custom Procedure...</option>
-                                    {services.filter(s => s.serviceType === 'Treatment').map(s => (
-                                      <option key={s.id} value={s.id}>{s.name} — Birr {s.price}</option>
-                                    ))}
-                                  </select>
-                                </div>
-
-                                <div className="md:col-span-4 space-y-2">
-                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Procedure Name (Custom)</label>
-                                  <input
-                                    placeholder="Name..."
-                                    value={p.name || ""}
-                                    onChange={e => {
-                                      const newProcs = [...formData.procedures];
-                                      newProcs[idx].name = e.target.value;
-                                      setFormData({ ...formData, procedures: newProcs });
-                                    }}
-                                    className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-xs font-bold"
-                                  />
-                                </div>
-
-                                <div className="md:col-span-2 space-y-2">
-                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Net Cost (Birr)</label>
-                                  <div className="relative">
-                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-[10px] font-black">Br</span>
-                                    <input
-                                      type="number"
-                                      value={p.cost ?? 0}
-                                      onChange={e => {
-                                        const newProcs = [...formData.procedures];
-                                        newProcs[idx].cost = parseFloat(e.target.value) || 0;
-                                        setFormData({ ...formData, procedures: newProcs });
-                                      }}
-                                      className="w-full p-3 pl-6 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-brand-blue/10 outline-none text-xs font-bold"
-                                    />
-                                  </div>
-                                </div>
-
-                                <div className="md:col-span-12 space-y-2">
-                                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Clinical Notes</label>
-                                  <input
-                                    placeholder="Additional details..."
-                                    value={p.notes || ""}
-                                    onChange={e => {
-                                      const newProcs = [...formData.procedures];
-                                      newProcs[idx].notes = e.target.value;
-                                      setFormData({ ...formData, procedures: newProcs });
-                                    }}
-                                    className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-brand-blue/10 outline-none text-xs font-bold"
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-6">
-                          <div className="flex justify-between items-center">
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Proposed Future Interventions</h4>
-                            <button
-                              type="button"
-                              onClick={() => setFormData({
-                                ...formData,
-                                treatmentPlan: [...formData.treatmentPlan, { plannedProcedure: "", estimatedCost: 0, priority: "Medium" }]
-                              })}
-                              className="px-5 py-2.5 bg-gray-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:scale-105 transition-all shadow-sm shadow-black/10"
-                            >
-                              <PlusIcon size={14} /> Add Planning Item
-                            </button>
-                          </div>
-
-                          <div className="space-y-4">
-                            {formData.treatmentPlan.map((item, idx) => {
-                              const matchedService = services.find(s => s.name === item.plannedProcedure);
-                              const total = (item.estimatedCost || 0) - (item.discount || 0);
-
-                              return (
-                                <div key={idx} className="p-6 bg-white border border-gray-100 rounded-2xl grid grid-cols-1 md:grid-cols-12 gap-6 relative group shadow-sm">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const newPlan = [...formData.treatmentPlan];
-                                      newPlan.splice(idx, 1);
-                                      setFormData({ ...formData, treatmentPlan: newPlan });
-                                    }}
-                                    className="absolute -top-2 -right-2 bg-gray-50 h-8 w-8 rounded-full border border-gray-100 text-gray-400 hover:text-red transition-all flex items-center justify-center opacity-0 group-hover:opacity-100"
-                                  >
-                                    <Trash2Icon size={14} />
-                                  </button>
-
-                                  <div className="md:col-span-4 space-y-2">
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Planned Service</label>
-                                    <select
-                                      className="w-full p-3 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-brand-blue/10 outline-none text-xs font-bold appearance-none"
-                                      value={matchedService?.id || ""}
-                                      onChange={e => {
-                                        const service = services.find(s => s.id === parseInt(e.target.value));
-                                        const newPlan = [...formData.treatmentPlan];
-                                        newPlan[idx] = {
-                                          ...newPlan[idx],
-                                          plannedProcedure: service?.name || "",
-                                          estimatedCost: service?.price || 0,
-                                          serviceId: service?.id
-                                        };
-                                        setFormData({ ...formData, treatmentPlan: newPlan });
-                                      }}
-                                    >
-                                      <option value="">Custom Plan...</option>
-                                      {services.filter(s => s.serviceType === 'Treatment').map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} — Birr {s.price}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-
-                                  <div className="md:col-span-4 space-y-2">
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Estimated Cost (Birr)</label>
-                                    <div className="relative">
-                                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-[10px] font-black">Br</span>
-                                      <input
-                                        type="number"
-                                        value={item.estimatedCost}
-                                        onChange={e => {
-                                          const newPlan = [...formData.treatmentPlan];
-                                          newPlan[idx].estimatedCost = parseFloat(e.target.value);
-                                          setFormData({ ...formData, treatmentPlan: newPlan });
-                                        }}
-                                        className="w-full p-3 pl-6 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-brand-blue/10 outline-none text-xs font-bold"
-                                      />
-                                    </div>
-                                  </div>
-
-                                  <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Discount (Birr)</label>
-                                    <div className="relative">
-                                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-[10px] font-black">Br</span>
-                                      <input
-                                        type="number"
-                                        value={item.discount || 0}
-                                        onChange={e => {
-                                          const newPlan = [...formData.treatmentPlan];
-                                          newPlan[idx].discount = parseFloat(e.target.value) || 0;
-                                          setFormData({ ...formData, treatmentPlan: newPlan });
-                                        }}
-                                        className="w-full p-3 pl-6 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-brand-blue/10 outline-none text-xs font-bold"
-                                      />
-                                    </div>
-                                  </div>
-
-                                  <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Priority</label>
-                                    <select
-                                      value={item.priority}
-                                      onChange={e => {
-                                        const newPlan = [...formData.treatmentPlan];
-                                        newPlan[idx].priority = e.target.value as any;
-                                        setFormData({ ...formData, treatmentPlan: newPlan });
-                                      }}
-                                      className="w-full p-3 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-brand-blue/10 outline-none text-[10px] font-black uppercase tracking-widest"
-                                    >
-                                      <option value="Low">Low</option>
-                                      <option value="Medium">Medium</option>
-                                      <option value="High">High</option>
-                                    </select>
-                                  </div>
-
-                                  <div className="md:col-span-2 space-y-2">
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Planned Total</label>
-                                    <div className="w-full p-3 bg-gray-100 border border-gray-200 rounded-xl text-xs font-black text-gray-900 text-center">
-                                      Birr {total}
-                                    </div>
-                                  </div>
-
-                                  <div className="md:col-span-2 space-y-2 flex items-end">
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Taken</label>
-                                    <div className="flex items-center gap-2">
-                                      <input
-                                        type="checkbox"
-                                        checked={!!item.taken}
-                                        onChange={e => {
-                                          const newPlan = [...formData.treatmentPlan];
-                                          newPlan[idx].taken = e.target.checked;
-                                          setFormData({ ...formData, treatmentPlan: newPlan });
-                                        }}
-                                      />
-                                      <span className="text-[10px] font-bold text-gray-600">{item.taken ? "Taken" : "Not Taken"}</span>
-                                    </div>
-                                  </div>
-
-                                  <div className="md:col-span-12 space-y-2">
-                                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Plan Description</label>
-                                    <input
-                                      placeholder="Specific instructions..."
-                                      value={item.plannedProcedure || ""}
-                                      onChange={e => {
-                                        const newPlan = [...formData.treatmentPlan];
-                                        newPlan[idx].plannedProcedure = e.target.value;
-                                        setFormData({ ...formData, treatmentPlan: newPlan });
-                                      }}
-                                      className="w-full p-3 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-xs font-bold"
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {activeConsultSection === 'prescriptions' && (
-                    <div className="max-w-3xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="space-y-1">
-                        <h3 className="text-2xl font-black text-gray-900">Prescriptions</h3>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Add medications and dosage instructions</p>
-                      </div>
-                      <div className="space-y-4">
-                        {formData.medications.map((med, idx) => (
-                          <div key={idx} className="p-6 bg-gray-50 border border-gray-100 rounded-2xl grid grid-cols-1 md:grid-cols-12 gap-4 relative group animate-in slide-in-from-bottom-2 duration-200">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newMeds = [...formData.medications];
-                                newMeds.splice(idx, 1);
-                                setFormData({ ...formData, medications: newMeds });
-                              }}
-                              className="absolute -top-2 -right-2 bg-white h-8 w-8 rounded-full border border-gray-100 text-gray-400 hover:text-gray-900 transition-all shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100"
-                            >
-                              <Trash2Icon size={14} />
-                            </button>
-                            <div className="md:col-span-5 space-y-2">
-                              <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Drug / Medicine Name</label>
-                              <input
-                                placeholder="e.g. Amoxicillin 500mg"
-                                value={med.drug || ""}
-                                onChange={e => {
-                                  const newMeds = [...formData.medications];
-                                  newMeds[idx].drug = e.target.value;
-                                  setFormData({ ...formData, medications: newMeds });
-                                }}
-                                className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-red/10 focus:border-red outline-none text-xs font-bold transition-all"
-                              />
-                            </div>
-                            <div className="md:col-span-7 space-y-2">
-                              <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Dosage Instructions</label>
-                              <input
-                                placeholder="e.g. 500mg — 3 times daily for 7 days"
-                                value={med.dosage || ""}
-                                onChange={e => {
-                                  const newMeds = [...formData.medications];
-                                  newMeds[idx].dosage = e.target.value;
-                                  setFormData({ ...formData, medications: newMeds });
-                                }}
-                                className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-red/10 focus:border-red outline-none text-xs font-bold transition-all"
-                              />
-                            </div>
-                          </div>
-                        ))}
-                        {formData.medications.length === 0 && (
-                          <div className="py-12 text-center border-2 border-dashed border-gray-100 rounded-2xl text-[10px] font-bold text-gray-400">
-                            No medications added yet. Click below to prescribe.
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setFormData({ ...formData, medications: [...formData.medications, { drug: "", dosage: "" }] })}
-                          className="flex items-center gap-2 px-5 py-3 bg-gray-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:opacity-90 transition-all hover:scale-105 shadow-sm"
-                        >
-                          <PlusIcon size={14} /> Add Medication
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {activeConsultSection === 'attachments' && (
-                    <div className="max-w-3xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="space-y-1">
-                        <h3 className="text-2xl font-black text-gray-900">Clinical Attachments</h3>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Upload X-rays, images, or other clinical documents</p>
-                      </div>
-                      <div
-                        className="border-2 border-dashed border-gray-200 rounded-3xl p-12 text-center hover:border-gray-400 hover:bg-gray-50 transition-all cursor-pointer group"
-                        onClick={() => document.getElementById('file-upload-input')?.click()}
-                        onDragOver={e => { e.preventDefault(); }}
-                        onDrop={e => {
-                          e.preventDefault();
-                          const dropped = Array.from(e.dataTransfer.files);
-                          setFormData({ ...formData, files: [...formData.files, ...dropped] });
-                        }}
-                      >
-                        <UploadCloudIcon size={40} className="mx-auto text-gray-300 group-hover:text-gray-900 transition-colors mb-4" />
-                        <p className="text-sm font-black text-gray-400 group-hover:text-gray-900 transition-colors">Drop files here or click to browse</p>
-                        <p className="text-[10px] font-bold text-gray-300 mt-1">Supports: PNG, JPG, PDF, DICOM</p>
-                        <input
-                          id="file-upload-input"
-                          type="file"
-                          multiple
-                          accept="image/*,.pdf,.dcm"
-                          className="hidden"
-                          onChange={e => {
-                            const selected = Array.from(e.target.files || []);
-                            setFormData({ ...formData, files: [...formData.files, ...selected] });
-                            e.target.value = "";
-                          }}
-                        />
-                      </div>
-                      {formData.files.length > 0 && (
-                        <div className="space-y-3">
-                          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{formData.files.length} File(s) Queued</p>
-                          <div className="space-y-2">
-                            {formData.files.map((file, idx) => (
-                              <div key={idx} className="flex items-center gap-4 p-4 bg-gray-50 border border-gray-100 rounded-2xl group/file animate-in slide-in-from-left-2 duration-200">
-                                <div className="h-9 w-9 bg-white rounded-xl flex items-center justify-center border border-gray-100 shadow-sm text-gray-400 shrink-0">
-                                  <FileTextIcon size={16} />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-xs font-black text-gray-700 truncate">{file.name}</p>
-                                  <p className="text-[9px] font-bold text-gray-400 mt-0.5">{(file.size / 1024).toFixed(1)} KB</p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const newFiles = [...formData.files];
-                                    newFiles.splice(idx, 1);
-                                    setFormData({ ...formData, files: newFiles });
-                                  }}
-                                  className="p-2 text-gray-300 hover:text-gray-900 transition-all opacity-0 group-hover/file:opacity-100 rounded-lg hover:bg-gray-100"
-                                >
-                                  <Trash2Icon size={14} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {activeConsultSection === 'urgency' && (
-                    <div className="max-w-2xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="space-y-1">
-                        <h3 className="text-2xl font-black text-gray-900">Visit Urgency</h3>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Classify the clinical priority of this visit</p>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {([
-                          { value: 'Routine', label: 'Routine', desc: 'Standard appointment, no immediate risk', color: 'gray-400', bg: 'bg-gray-50', border: 'border-gray-200' },
-                          { value: 'Urgent', label: 'Urgent', desc: 'Requires prompt attention within hours', color: 'gray-600', bg: 'bg-gray-100', border: 'border-gray-400' },
-                          { value: 'Emergency', label: 'Emergency', desc: 'Immediate treatment required', color: 'gray-900', bg: 'bg-gray-200', border: 'border-gray-900' },
-                        ] as const).map(opt => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setFormData({ ...formData, urgency: opt.value })}
-                            className={`p-6 rounded-2xl border-2 text-left transition-all ${formData.urgency === opt.value ? `${opt.bg} ${opt.border} shadow-lg scale-105` : 'bg-white border-gray-100 hover:border-gray-200'}`}
-                          >
-                            <div className={`h-3 w-3 rounded-full mb-4 ${formData.urgency === opt.value ? `bg-${opt.color}` : 'bg-gray-200'}`} />
-                            <p className={`font-black text-sm uppercase tracking-wider mb-2 ${formData.urgency === opt.value ? `text-${opt.color}` : 'text-gray-500'}`}>{opt.label}</p>
-                            <p className="text-[10px] font-bold text-gray-400 leading-relaxed">{opt.desc}</p>
-                          </button>
-                        ))}
-                      </div>
-                      <div className={`p-4 rounded-2xl border flex items-center gap-4 transition-all ${formData.urgency === 'Emergency' ? 'bg-gray-100 border-gray-300' :
-                        formData.urgency === 'Urgent' ? 'bg-gray-50 border-gray-200' :
-                          'bg-white border-gray-100'
-                        }`}>
-                        <ActivityIcon size={20} className="text-gray-400" />
-                        <p className="text-xs font-bold text-gray-600">
-                          Currently set to: <strong className="text-gray-900">{formData.urgency}</strong>. This is stored with the medical record.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-
-                  {activeConsultSection === 'appointment' && (
-                    <div className="max-w-2xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="space-y-1">
-                        <h3 className="text-2xl font-black text-gray-900">Schedule Follow-up</h3>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Book the next visit for this patient</p>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-8 bg-gray-50 border border-gray-100 rounded-3xl">
-                        <div className="space-y-3">
-                          <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Appointment Date</label>
-                          <input
-                            type="datetime-local"
-                            className="w-full p-4 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none font-bold text-sm"
-                            value={formData.followUpDate}
-                            onChange={e => setFormData({ ...formData, followUpDate: e.target.value })}
-                          />
-                        </div>
-
-                      </div>
-                    </div>
-                  )}
-
-                  {activeConsultSection === 'lab' && (
-                    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-                      <div className="space-y-1">
-                        <h3 className="text-2xl font-black text-gray-900">Lab Diagnostics</h3>
-                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">View recent lab results and investigations</p>
-                      </div>
-
-                      <div className="space-y-6">
-                        <div className="flex flex-col gap-4">
-                          <div className="space-y-1">
-                            <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Request Lab Investigation</h4>
-                            <p className="text-[10px] font-bold text-gray-400 capitalize">Select services to request from the laboratory</p>
-                          </div>
-
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="relative">
-                              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                              <select
-                                className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-bold appearance-none"
-                                onChange={(e) => {
-                                  if (e.target.value) {
-                                    const serviceId = parseInt(e.target.value);
-                                    if (!formData.selectedServices.includes(serviceId)) {
-                                      setFormData({
-                                        ...formData,
-                                        selectedServices: [...formData.selectedServices, serviceId]
-                                      });
-                                    }
-                                    e.target.value = "";
-                                  }
-                                }}
-                              >
-                                <option value="">Select Lab Service...</option>
-                                {(() => {
-                                  const hasType = services.some(s => s.serviceType);
-                                  const labServices = hasType
-                                    ? services.filter(s => s.serviceType === "Lab")
-                                    : services.filter(s => {
-                                      const n = s.name.toLowerCase();
-                                      return n.includes("lab") || n.includes("blood") || n.includes("x-ray") || n.includes("urine") || n.includes("culture") || n.includes("biopsy");
-                                    });
-                                  return labServices.map(s => (
-                                    <option key={s.id} value={s.id}>{s.name} — Birr {s.price}</option>
-                                  ));
-                                })()}
-                              </select>
-                            </div>
-
-                            <div className="flex flex-wrap gap-2">
-                              {formData.selectedServices.map(sid => {
-                                const service = services.find(s => s.id === sid);
-                                return (
-                                  <div key={sid} className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 border border-gray-200 rounded-full text-[10px] font-black text-gray-700 animate-in zoom-in-95">
-                                    {service?.name}
-                                    <button
-                                      type="button"
-                                      onClick={() => setFormData({
-                                        ...formData,
-                                        selectedServices: formData.selectedServices.filter(id => id !== sid)
-                                      })}
-                                      className="hover:text-gray-900 transition-colors"
-                                    >
-                                      <XIcon size={12} />
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                              {formData.selectedServices.length === 0 && (
-                                <p className="text-[10px] font-bold text-gray-300 italic py-2">No services selected for request</p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-
-
-                </div>
-              </div>
-              <div className="p-8 bg-gray-50 border-t border-gray-100 flex items-center justify-between shrink-0">
-                <div className="flex-1 max-w-2xl mr-8">
-                  <textarea
-                    placeholder="Clinical conclusions and final diagnosis summary..."
-                    className="w-full p-4 bg-white border border-gray-200 rounded-xl text-sm focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none transition-all min-h-[60px]"
-                    value={formData.description || ""}
-                    onChange={e => setFormData({ ...formData, description: e.target.value })}
-                  />
-                </div>
-                <div className="flex gap-4 items-center">
-                  <button type="button" onClick={() => { setCreatingForPatient(null); resetForm(); }} className="px-6 py-3 font-bold text-sm text-gray-400 hover:text-gray-600 transition-colors">Cancel</button>
-                  <button disabled={submitting} type="submit" className="bg-gray-900 text-white px-10 py-4 rounded-xl font-black text-sm shadow-xl shadow-black/10 hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 disabled:bg-gray-300">
-                    {submitting ? <Loader2 className="animate-spin h-5 w-5" /> : <SaveIcon size={20} />}
-                    {editingRecord ? 'Save Changes' : 'Submit Consultation'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )
-      }
-
-      {/* Medical Certificate Modal */}
-      {(() => {
-        const certPatient = viewingPatient || creatingForPatient;
-        return isCertificateModalOpen && certPatient && (
-          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden">
-              <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                <div>
-                  <h3 className="text-xl font-black text-gray-900">Clinical Certificate</h3>
-                  <p className="text-xs font-bold text-gray-400">Issue documentation for {certPatient.firstName}</p>
-                </div>
-                <button type="button" onClick={resetCertificateForm} className="p-3 hover:bg-white rounded-2xl transition-all"><XIcon size={20} /></button>
-              </div>
-
-              <div className="p-8 space-y-6 overflow-y-auto max-h-[70vh]">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Certificate Type</label>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    {(['Medical Certificate', 'Referral', 'Prescription'] as const).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setCertificateData({ ...certificateData, type: t })}
-                        className={`py-3 px-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${certificateData.type === t ? 'bg-gray-900 text-white border-gray-900 shadow-lg shadow-black/10' : 'bg-gray-50 text-gray-400 border-gray-100 hover:border-gray-200'}`}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-
-
-                {certificateData.type === 'Referral' && (
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Refer to Facility/Specialist</label>
-                    <input placeholder="e.g. St. Paul Hospital - Maxillofacial Dept" className="w-full p-3 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none transition-all" value={certificateData.referralTo} onChange={e => setCertificateData({ ...certificateData, referralTo: e.target.value })} />
-                  </div>
-                )}
-
-                {certificateData.type === 'Prescription' && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Medications List</label>
-                      <button
-                        type="button"
-                        onClick={() => setCertificateData({
-                          ...certificateData,
-                          medications: [...certificateData.medications, { drug: "", dosage: "" }]
-                        })}
-                        className="p-2 bg-gray-100 text-gray-900 rounded-lg hover:bg-gray-200 transition-all font-black text-[9px] uppercase tracking-widest"
-                      >
-                        + Add Drug
-                      </button>
-                    </div>
-                    <div className="space-y-3">
-                      {certificateData.medications.map((med, idx) => (
-                        <div key={idx} className="flex gap-3 items-start animate-in slide-in-from-right-4 duration-200">
-                          <input
-                            placeholder="Drug Name (e.g. Amoxicillin)"
-                            className="flex-1 p-3 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none"
-                            value={med.drug}
-                            onChange={e => {
-                              const newMeds = [...certificateData.medications];
-                              newMeds[idx].drug = e.target.value;
-                              setCertificateData({ ...certificateData, medications: newMeds });
-                            }}
-                          />
-                          <input
-                            placeholder="Dosage (e.g. 500mg 3x/day)"
-                            className="flex-1 p-3 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none"
-                            value={med.dosage}
-                            onChange={e => {
-                              const newMeds = [...certificateData.medications];
-                              newMeds[idx].dosage = e.target.value;
-                              setCertificateData({ ...certificateData, medications: newMeds });
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setCertificateData({
-                              ...certificateData,
-                              medications: certificateData.medications.filter((_, i) => i !== idx)
-                            })}
-                            className="p-3 text-gray-400 hover:text-gray-900 transition-all"
-                          >
-                            <XIcon size={16} />
-                          </button>
-                        </div>
-                      ))}
-                      {certificateData.medications.length === 0 && (
-                        <p className="text-center py-4 border-2 border-dashed border-gray-100 rounded-2xl text-[10px] font-bold text-gray-400">No medications added to prescription</p>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {certificateData.type !== 'Prescription' && (
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Diagnosis / Findings</label>
-                    <textarea placeholder="Clinical justification for this certificate..." className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none min-h-[80px]" value={certificateData.diagnosis || ""} onChange={e => setCertificateData({ ...certificateData, diagnosis: e.target.value })} />
-                  </div>
-                )}
-
-                {certificateData.type !== 'Prescription' && (
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Recommendations</label>
-                    <textarea placeholder="Bed rest, light duties, specific care instructions..." className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none min-h-[80px]" value={certificateData.recommendations || ""} onChange={e => setCertificateData({ ...certificateData, recommendations: e.target.value })} />
-                  </div>
-                )}
-
-                <div className="flex gap-2 pt-4 items-end">
-                  <button onClick={resetCertificateForm} className="px-6 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-gray-200 transition-all active:scale-95">
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCreateCertificate(certPatient, certificateData.recordId)}
-                    className="px-5 py-4 bg-gray-100 text-gray-900 border border-gray-200 rounded-2xl text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-gray-200 transition-all"
-                  >
-                    <SaveIcon size={14} /> Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePrintCertificate(certificateData, certPatient)}
-                    className="flex-1 py-4 bg-gray-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-black transition-all shadow-lg shadow-black/10"
-                  >
-                    <EyeIcon size={14} /> View & Print
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Transfer Modal */}
-      {isTransferModalOpen && viewingPatient && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden">
-            <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-brand-orange/5">
-              <div>
-                <h3 className="text-xl font-black text-brand-dark">Transfer Patient</h3>
-                <p className="text-xs font-bold text-gray-400">Reassign {viewingPatient.firstName} to a colleague</p>
-              </div>
-              <button type="button" onClick={() => setIsTransferModalOpen(false)} className="p-3 hover:bg-white rounded-2xl transition-all"><XIcon size={20} /></button>
-            </div>
-            <div className="p-8 space-y-6">
-              <div className="space-y-3">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Select Receiving Doctor</label>
-                <div className="relative">
-                  <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                  <select
-                    className="w-full pl-10 pr-4 py-4 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-brand-orange/10 outline-none text-sm font-bold appearance-none transition-all"
-                    value={transferDoctorId}
-                    onChange={(e) => setTransferDoctorId(e.target.value)}
-                  >
-                    <option value="">Choose Physician...</option>
-                    {doctors?.filter(d => d.id !== doctorId).map(doc => (
-                      <option key={doc.id} value={doc.id}>{doc.username}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="p-4 bg-brand-orange/10 border border-brand-orange/20 rounded-2xl flex gap-4 items-start">
-                <div className="p-2 bg-white rounded-lg text-brand-orange shadow-sm"><ActivityIcon size={16} /></div>
-                <p className="text-[11px] font-bold text-brand-orange-dark leading-relaxed">Transferring will move all medical history, lab results, and future appointments to the selected doctor's roster.</p>
-              </div>
-              <div className="flex gap-4 pt-4">
-                <button
-                  onClick={() => setIsTransferModalOpen(false)}
-                  className="flex-1 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-gray-200 transition-all active:scale-95"
-                >
-                  Cancel
-                </button>
-                <button
-                  disabled={isTransferring || !transferDoctorId}
-                  onClick={handleTransfer}
-                  className="flex-[2] py-4 bg-black text-white rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-opacity-90 transition-all shadow-xl shadow-black/20 active:scale-95 disabled:bg-gray-200"
-                >
-                  {isTransferring ? <Loader2 className="animate-spin h-4 w-4" /> : <ArrowLeftRight size={16} />}
-                  {isTransferring ? 'Processing...' : 'Confirm Transfer'}
-                </button>
-              </div>
-            </div>
+            <ClinicalDashboard
+              services={services}
+              patients={patients}
+              viewingPatient={viewingPatient}
+              editingRecord={editingRecord}
+              submitting={submitting}
+              onCancel={() => { setCreatingForPatient(null); contextResetForm(); }}
+              onSubmit={handleFormSubmit}
+            />
           </div>
         </div>
       )}
 
+
+      {/* Medical Certificate Modal */}
+      {
+        (() => {
+          const certPatient = viewingPatient || creatingForPatient;
+          return isCertificateModalOpen && certPatient && (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+              <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden">
+                <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                  <div>
+                    <h3 className="text-xl font-black text-gray-900">Clinical Certificate</h3>
+                    <p className="text-xs font-bold text-gray-400">Issue documentation for {certPatient.firstName}</p>
+                  </div>
+                  <button type="button" onClick={resetCertificateForm} className="p-3 hover:bg-white rounded-2xl transition-all"><XIcon size={20} /></button>
+                </div>
+
+                <div className="p-8 space-y-6 overflow-y-auto max-h-[70vh]">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Certificate Type</label>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                      {(['Medical Certificate', 'Referral', 'Prescription'] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setCertificateData({ ...certificateData, type: t })}
+                          className={`py-3 px-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${certificateData.type === t ? 'bg-gray-900 text-white border-gray-900 shadow-lg shadow-black/10' : 'bg-gray-50 text-gray-400 border-gray-100 hover:border-gray-200'}`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+
+
+                  {certificateData.type === 'Referral' && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Refer to Facility/Specialist</label>
+                      <input placeholder="e.g. St. Paul Hospital - Maxillofacial Dept" className="w-full p-3 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none transition-all" value={certificateData.referralTo} onChange={e => setCertificateData({ ...certificateData, referralTo: e.target.value })} />
+                    </div>
+                  )}
+
+                  {certificateData.type === 'Prescription' && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Medications List</label>
+                        <button
+                          type="button"
+                          onClick={() => setCertificateData({
+                            ...certificateData,
+                            medications: [...certificateData.medications, { drug: "", dosage: "" }]
+                          })}
+                          className="p-2 bg-gray-100 text-gray-900 rounded-lg hover:bg-gray-200 transition-all font-black text-[9px] uppercase tracking-widest"
+                        >
+                          + Add Drug
+                        </button>
+                      </div>
+                      <div className="space-y-3">
+                        {certificateData.medications.map((med, idx) => (
+                          <div key={idx} className="flex gap-3 items-start animate-in slide-in-from-right-4 duration-200">
+                            <input
+                              placeholder="Drug Name (e.g. Amoxicillin)"
+                              className="flex-1 p-3 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none"
+                              value={med.drug}
+                              onChange={e => {
+                                const newMeds = [...certificateData.medications];
+                                newMeds[idx].drug = e.target.value;
+                                setCertificateData({ ...certificateData, medications: newMeds });
+                              }}
+                            />
+                            <input
+                              placeholder="Dosage (e.g. 500mg 3x/day)"
+                              className="flex-1 p-3 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none"
+                              value={med.dosage}
+                              onChange={e => {
+                                const newMeds = [...certificateData.medications];
+                                newMeds[idx].dosage = e.target.value;
+                                setCertificateData({ ...certificateData, medications: newMeds });
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setCertificateData({
+                                ...certificateData,
+                                medications: certificateData.medications.filter((_, i) => i !== idx)
+                              })}
+                              className="p-3 text-gray-400 hover:text-gray-900 transition-all"
+                            >
+                              <XIcon size={16} />
+                            </button>
+                          </div>
+                        ))}
+                        {certificateData.medications.length === 0 && (
+                          <p className="text-center py-4 border-2 border-dashed border-gray-100 rounded-2xl text-[10px] font-bold text-gray-400">No medications added to prescription</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {certificateData.type !== 'Prescription' && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Diagnosis / Findings</label>
+                      <textarea placeholder="Clinical justification for this certificate..." className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none min-h-[80px]" value={certificateData.diagnosis || ""} onChange={e => setCertificateData({ ...certificateData, diagnosis: e.target.value })} />
+                    </div>
+                  )}
+
+                  {certificateData.type !== 'Prescription' && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Recommendations</label>
+                      <textarea placeholder="Bed rest, light duties, specific care instructions..." className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl text-xs font-bold focus:bg-white focus:border-gray-900 outline-none min-h-[80px]" value={certificateData.recommendations || ""} onChange={e => setCertificateData({ ...certificateData, recommendations: e.target.value })} />
+                    </div>
+                  )}
+
+                  <div className="flex gap-2 pt-4 items-end">
+                    <button onClick={resetCertificateForm} className="px-6 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-gray-200 transition-all active:scale-95">
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCreateCertificate(certPatient, certificateData.recordId)}
+                      className="px-5 py-4 bg-gray-100 text-gray-900 border border-gray-200 rounded-2xl text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-gray-200 transition-all"
+                    >
+                      <SaveIcon size={14} /> Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePrintCertificate(certificateData, certPatient)}
+                      className="flex-1 py-4 bg-gray-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-black transition-all shadow-lg shadow-black/10"
+                    >
+                      <EyeIcon size={14} /> View & Print
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()
+      }
+
+      {/* Transfer Modal */}
+      {
+        isTransferModalOpen && viewingPatient && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden">
+              <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-brand-orange/5">
+                <div>
+                  <h3 className="text-xl font-black text-brand-dark">Transfer Patient</h3>
+                  <p className="text-xs font-bold text-gray-400">Reassign {viewingPatient.firstName} to a colleague</p>
+                </div>
+                <button type="button" onClick={() => setIsTransferModalOpen(false)} className="p-3 hover:bg-white rounded-2xl transition-all"><XIcon size={20} /></button>
+              </div>
+              <div className="p-8 space-y-6">
+                <div className="space-y-3">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Select Receiving Doctor</label>
+                  <div className="relative">
+                    <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <select
+                      className="w-full pl-10 pr-4 py-4 bg-gray-50 border border-gray-100 rounded-xl focus:ring-4 focus:ring-brand-orange/10 outline-none text-sm font-bold appearance-none transition-all"
+                      value={transferDoctorId}
+                      onChange={(e) => setTransferDoctorId(e.target.value)}
+                    >
+                      <option value="">Choose Physician...</option>
+                      {doctors?.filter(d => d.id !== doctorId).map(doc => (
+                        <option key={doc.id} value={doc.id}>{doc.username}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="p-4 bg-brand-orange/10 border border-brand-orange/20 rounded-2xl flex gap-4 items-start">
+                  <div className="p-2 bg-white rounded-lg text-brand-orange shadow-sm"><ActivityIcon size={16} /></div>
+                  <p className="text-[11px] font-bold text-brand-orange-dark leading-relaxed">Transferring will move all medical history, lab results, and future appointments to the selected doctor's roster.</p>
+                </div>
+                <div className="flex gap-4 pt-4">
+                  <button
+                    onClick={() => setIsTransferModalOpen(false)}
+                    className="flex-1 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-gray-200 transition-all active:scale-95"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    disabled={isTransferring || !transferDoctorId}
+                    onClick={handleTransfer}
+                    className="flex-[2] py-4 bg-black text-white rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-opacity-90 transition-all shadow-xl shadow-black/20 active:scale-95 disabled:bg-gray-200"
+                  >
+                    {isTransferring ? <Loader2 className="animate-spin h-4 w-4" /> : <ArrowLeftRight size={16} />}
+                    {isTransferring ? 'Processing...' : 'Confirm Transfer'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+
       {/* Intake Profile Viewer - Removed edit modal as it moves to registration */}
-    </div>
+    </div >
+  );
+}
+
+export default function WrappedAssignedPatientsPage() {
+  return (
+    <ConsultationProvider>
+      <AssignedPatientsPage />
+    </ConsultationProvider>
   );
 }

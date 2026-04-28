@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import Image from "next/image";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -26,39 +27,56 @@ export default function LoginForm() {
   };
 
   return (
-    <form
-      onSubmit={handleLogin}
-      className="bg-white p-6 rounded-lg shadow-md w-full max-w-md mx-auto"
-    >
-      <h1 className="text-2xl font-bold mb-4 text-center">Login</h1>
-
-      <label className="block mb-2 text-sm font-medium">Email</label>
-      <input
-        type="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        required
-        className="w-full p-2 mb-4 border rounded"
-        placeholder="Enter your email"
-      />
-
-      <label className="block mb-2 text-sm font-medium">Password</label>
-      <input
-        type="password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
-        className="w-full p-2 mb-4 border rounded"
-        placeholder="Enter your password"
-      />
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+    <div className="flex items-center justify-center min-h-screen bg-gray-100">
+      <form
+        onSubmit={handleLogin}
+        className="bg-white p-8 rounded-lg shadow-lg w-full max-w-lg"
       >
-        {loading ? "Logging in..." : "Login"}
-      </button>
-    </form>
+        <div className="flex justify-center mb-6">
+          <Image
+            src="/logo.png" // Replace with your logo path
+            alt="Logo"
+            width={100}
+            height={100}
+          />
+        </div>
+
+        <h1 className="text-3xl font-extrabold mb-6 text-center text-gray-800">
+          Welcome Back
+        </h1>
+
+        <label className="block mb-2 text-sm font-medium text-gray-700">
+          Email
+        </label>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          className="w-full p-3 mb-4 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="Enter your email"
+        />
+
+        <label className="block mb-2 text-sm font-medium text-gray-700">
+          Password
+        </label>
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          className="w-full p-3 mb-6 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="Enter your password"
+        />
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-bold"
+        >
+          {loading ? "Logging in..." : "Login"}
+        </button>
+      </form>
+    </div>
   );
 }

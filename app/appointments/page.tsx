@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import api from "@/lib/api";
 import { toast } from "react-hot-toast";
+import VisualCalendar from "@/components/Appointments/VisualCalendar";
 import {
   Search,
   Calendar,
@@ -14,6 +15,7 @@ import {
   Loader2,
   Clock,
   CheckCircle2,
+  Table as TableIcon,
 } from "lucide-react";
 import { Pagination } from "@/components/ui/pagination";
 
@@ -80,6 +82,7 @@ export default function AppointmentsPage() {
   const [checkingIn, setCheckingIn] = useState<Appointment | null>(null);
   const [checkInStatus, setCheckInStatus] = useState<string>("Waiting");
   const [loading, setLoading] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -309,6 +312,20 @@ export default function AppointmentsPage() {
         <h1 className="text-2xl font-bold flex items-center gap-3 text-brand-dark">
           <Calendar className="text-brand-blue" size={28} /> Appointment Management
         </h1>
+        <div className="flex items-center gap-2 bg-white p-1 rounded-xl shadow-sm border border-gray-100">
+          <button
+            onClick={() => setViewMode("list")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${viewMode === "list" ? "bg-brand-blue text-white" : "text-gray-400 hover:bg-gray-50"}`}
+          >
+            <TableIcon size={18} /> List
+          </button>
+          <button
+            onClick={() => setViewMode("calendar")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${viewMode === "calendar" ? "bg-brand-blue text-white" : "text-gray-400 hover:bg-gray-50"}`}
+          >
+            <Calendar size={18} /> Calendar
+          </button>
+        </div>
         <button
           onClick={() => setShowCreateModal(true)}
           className="flex items-center gap-2 bg-green text-white px-5 py-2.5 rounded-lg text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
@@ -361,90 +378,102 @@ export default function AppointmentsPage() {
         </button>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto bg-white rounded-lg shadow-md">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-black/85 text-white">
-            <tr>
-              <th className="p-4 font-bold tracking-wide">Patient</th>
-              <th className="p-4 font-bold tracking-wide">Card Number</th>
-              <th className="p-4 font-bold tracking-wide">Phone Number</th>
-              <th className="p-4 font-bold tracking-wide">Service</th>
-              <th className="p-4 font-bold tracking-wide">Appointment Date</th>
-              <th className="p-4 font-bold tracking-wide">Status</th>
-              <th className="p-4 font-bold tracking-wide">Check-In</th>
-              <th className="p-4 font-bold tracking-wide">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="text-center py-8 text-gray-500">
-                  No appointments found.
-                </td>
-              </tr>
-            ) : (
-              paginatedAppointments.map((a) => (
-                <tr key={a.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
-                  <td className="p-4 font-semibold text-gray-900">{a.patient?.firstName} {a.patient?.lastName}</td>
-                  <td className="p-4 text-gray-600 font-mono text-xs">{a.patient?.cardNumber || "—"}</td>
-                  <td className="p-4 text-gray-600">{a.patient?.phoneNumber || "—"}</td>
-                  <td className="p-4 text-gray-900 font-medium">{a.service?.name || "—"}</td>
-                  <td className="p-4 text-gray-500 text-xs">{new Date(a.appointmentDate).toLocaleString()}</td>
-                  <td className="p-4">
-                    <span
-                      className={`px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${a.status === "Scheduled" ? "bg-blue-50 text-brand-blue" :
-                        a.status === "Completed" ? "bg-green-50 text-brand-green" :
-                          a.status === "Cancelled" ? "bg-red-50 text-brand-red" :
-                            "bg-gray-50 text-gray-500"
-                        }`}
-                    >
-                      {a.status}
-                    </span>
-                  </td>
-                  <td className="p-4">
-                    <button
-                      onClick={() => {
-                        setCheckingIn(a);
-                        setCheckInStatus("Waiting");
-                      }}
-                      className="flex items-center gap-1.5 bg-brand-blue/10 text-brand-blue px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-brand-blue hover:text-white transition-all"
-                    >
-                      <Clock size={14} /> Check-In
-                    </button>
-                  </td>
-                  <td className="p-4">
-                    <div className="flex items-center justify-center gap-3">
-                      <button onClick={() => setSelected(a)} className="text-brand-blue hover:text-opacity-80 transition-colors p-1" title="View details">
-                        <Eye size={18} />
-                      </button>
-                      <button
-                        onClick={() => handleEditClick(a)}
-                        className="text-brand-black hover:text-opacity-80 transition-colors p-1"
-                        title="Edit appointment"
-                      >
-                        <Edit size={18} />
-                      </button>
-                      <button onClick={() => handleDelete(a.id)} className="text-brand-red hover:text-opacity-80 transition-colors p-1" title="Delete appointment">
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
-                  </td>
+      {/* Main Content */}
+      {viewMode === "calendar" ? (
+        <VisualCalendar 
+          onEventClick={(id) => {
+            const app = appointments.find(a => a.id.toString() === id.toString());
+            if (app) setSelected(app);
+          }} 
+        />
+      ) : (
+        <>
+          {/* Table */}
+          <div className="overflow-x-auto bg-white rounded-lg shadow-md">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-black/85 text-white">
+                <tr>
+                  <th className="p-4 font-bold tracking-wide">Patient</th>
+                  <th className="p-4 font-bold tracking-wide">Card Number</th>
+                  <th className="p-4 font-bold tracking-wide">Phone Number</th>
+                  <th className="p-4 font-bold tracking-wide">Service</th>
+                  <th className="p-4 font-bold tracking-wide">Appointment Date</th>
+                  <th className="p-4 font-bold tracking-wide">Status</th>
+                  <th className="p-4 font-bold tracking-wide">Check-In</th>
+                  <th className="p-4 font-bold tracking-wide">Actions</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="text-center py-8 text-gray-500">
+                      No appointments found.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedAppointments.map((a) => (
+                    <tr key={a.id} className="border-b border-gray-50 hover:bg-gray-50/80 transition-colors">
+                      <td className="p-4 font-semibold text-gray-900">{a.patient?.firstName} {a.patient?.lastName}</td>
+                      <td className="p-4 text-gray-600 font-mono text-xs">{a.patient?.cardNumber || "—"}</td>
+                      <td className="p-4 text-gray-600">{a.patient?.phoneNumber || "—"}</td>
+                      <td className="p-4 text-gray-900 font-medium">{a.service?.name || "—"}</td>
+                      <td className="p-4 text-gray-500 text-xs">{new Date(a.appointmentDate).toLocaleString()}</td>
+                      <td className="p-4">
+                        <span
+                          className={`px-4 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${a.status === "Scheduled" ? "bg-blue-50 text-brand-blue" :
+                            a.status === "Completed" ? "bg-green-50 text-brand-green" :
+                              a.status === "Cancelled" ? "bg-red-50 text-brand-red" :
+                                "bg-gray-50 text-gray-500"
+                            }`}
+                        >
+                          {a.status}
+                        </span>
+                      </td>
+                      <td className="p-4">
+                        <button
+                          onClick={() => {
+                            setCheckingIn(a);
+                            setCheckInStatus("Waiting");
+                          }}
+                          className="flex items-center gap-1.5 bg-brand-blue/10 text-brand-blue px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-brand-blue hover:text-white transition-all"
+                        >
+                          <Clock size={14} /> Check-In
+                        </button>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center justify-center gap-3">
+                          <button onClick={() => setSelected(a)} className="text-brand-blue hover:text-opacity-80 transition-colors p-1" title="View details">
+                            <Eye size={18} />
+                          </button>
+                          <button
+                            onClick={() => handleEditClick(a)}
+                            className="text-brand-black hover:text-opacity-80 transition-colors p-1"
+                            title="Edit appointment"
+                          >
+                            <Edit size={18} />
+                          </button>
+                          <button onClick={() => handleDelete(a.id)} className="text-brand-red hover:text-opacity-80 transition-colors p-1" title="Delete appointment">
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
 
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        pageSize={pageSize}
-        totalResults={filtered.length}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={setPageSize}
-      />
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalResults={filtered.length}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
+        </>
+      )}
 
       {/* Create Modal */}
       {showCreateModal && (

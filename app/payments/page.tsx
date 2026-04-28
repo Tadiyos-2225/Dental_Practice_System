@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Pagination } from "@/components/ui/pagination";
+import ReceiptModal from "@/components/Billing/ReceiptModal";
+import { Printer } from "lucide-react";
 
 interface Patient {
   id: string;
@@ -140,6 +142,7 @@ export default function PaymentPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPendingSubmitting, setIsPendingSubmitting] = useState(false);
   const [auxDataLoaded, setAuxDataLoaded] = useState(false);
+  const [showReceipt, setShowReceipt] = useState<Payment | null>(null);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -496,13 +499,22 @@ export default function PaymentPage() {
           </td>
           <td className="p-4 flex items-center justify-between">
             <span className="text-gray-400 text-xs font-medium">{formatDate(p.createdAt)}</span>
-            <button
-              onClick={() => handleDeletePayment(p.id)}
-              className="text-brand-red hover:text-opacity-80 transition-colors p-1"
-              title="Delete"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setShowReceipt(p)}
+                className="text-brand-blue hover:text-opacity-80 transition-colors p-1"
+                title="Print Receipt"
+              >
+                <Printer className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => handleDeletePayment(p.id)}
+                className="text-brand-red hover:text-opacity-80 transition-colors p-1"
+                title="Delete"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
           </td>
         </tr>
       );
@@ -722,8 +734,8 @@ export default function PaymentPage() {
               {!pendingPatientId
                 ? "Select patient first"
                 : pendingRequestedServices.length === 0
-                ? "No pending services"
-                : "Select Pending Service"}
+                  ? "No pending services"
+                  : "Select Pending Service"}
             </option>
             {pendingRequestedServices.map((ps) => (
               <option key={ps.recordId + ps.service.id} value={ps.service.id}>
@@ -849,6 +861,20 @@ export default function PaymentPage() {
         onPageChange={(page) => setCurrentPage(page)}
         onPageSizeChange={setPageSize}
       />
+      {/* Receipt Modal */}
+      {showReceipt && (
+        <ReceiptModal
+          patient={showReceipt.patient}
+          service={showReceipt.service}
+          payment={{
+            id: showReceipt.id,
+            amountPaid: showReceipt.amountPaid,
+            remainingBalance: showReceipt.remainingBalance,
+            createdAt: showReceipt.createdAt
+          }}
+          onClose={() => setShowReceipt(null)}
+        />
+      )}
     </div>
   );
 }

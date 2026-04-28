@@ -16,6 +16,7 @@ import {
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { BASE_API_URL } from "@/lib/api";
+import Image from "next/image";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -90,8 +91,13 @@ export default function LoginPage() {
           animate={{ opacity: 1, scale: 1 }}
           className="relative z-10 text-center text-white p-12"
         >
-          <div className="inline-flex p-4 bg-red/20 backdrop-blur-md rounded-xl mb-8 border border-red/30 shadow-2xl shadow-red/20">
-            <Stethoscope size={64} className="text-red" />
+          <div className="inline-flex p-4 bg-white backdrop-blur-md rounded-xl mb-8 border border-red/30 shadow-2xl shadow-red/20">
+            <Image
+              src="/logo.png" // Replace with your logo path
+              alt="Logo"
+              width={64}
+              height={64}
+            />
           </div>
           <h2 className="text-4xl font-extrabold mb-4 tracking-tight">Seben Dental Clinic</h2>
           <p className="text-gray-400 text-lg max-w-md mx-auto leading-relaxed">
@@ -107,12 +113,17 @@ export default function LoginPage() {
         <motion.div
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
-          className="w-full max-w-md"
+          className="w-full max-w-lg"
         >
           {/* Mobile Logo */}
           <div className="mb-10 lg:hidden flex flex-col items-center">
             <div className="bg-black/85 p-3 rounded-xl mb-4 text-red shadow-lg border border-white/5">
-              <Stethoscope size={32} />
+              <Image
+                src="/logo.png" // Replace with your logo path
+                alt="Logo"
+                width={48}
+                height={48}
+              />
             </div>
             <h1 className="text-3xl font-bold text-brand-dark tracking-tight">Seben Dental</h1>
           </div>

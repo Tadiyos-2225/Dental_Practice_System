@@ -61,9 +61,10 @@ export default function RootLayout({ children }: RootLayoutProps) {
     Admin: ["", "patients", "appointments", "reports", "waiting-room", "users", "services", "payments", "lab", "settings", "case-review"],
     Super_admin: ["", "patients", "appointments", "reports", "waiting-room", "users", "services", "payments", "lab", "settings", "case-review"],
     Doctor: ["", "patients", "appointments", "reports", "waiting-room", "case-review"],
-    Reception: ["", "patients", "appointments", "waiting-room"],
-    LabTechnician: ["", "reports", "patients", "waiting-room", "case-review"],
+    Reception: ["", "patients", "appointments", "waiting-room","payments"],
+    "Lab Technician": ["", "patients", "waiting-room", "case-review","lab"],
     Pharmacist: ["", "patients", "billing", "waiting-room"],
+    Cashier: ["", "payments", "reports"],
   };
 
   const currentModule = pathname.split("/")[1] || "";

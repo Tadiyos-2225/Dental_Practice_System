@@ -837,13 +837,15 @@ export default function WaitingRoomPage() {
                                                         <div className="space-y-6">
                                                             <div>
                                                                 <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-2">
-                                                                    <div className="w-1 h-1 bg-gray-400 rounded-full" /> Chief Complaint
+                                                                    <span className="w-1 h-1 bg-gray-400 rounded-full"></span>
+                                                                    Chief Complaint
                                                                 </p>
                                                                 <p className="text-sm font-bold text-gray-800 leading-relaxed">{rec.chiefComplaint || rec.description || 'Not documented'}</p>
                                                             </div>
                                                             <div>
                                                                 <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2 flex items-center gap-2">
-                                                                    <div className="w-1 h-1 bg-gray-400 rounded-full" /> Clinical Observations
+                                                                    <span className="w-1 h-1 bg-gray-400 rounded-full"></span>
+                                                                    Clinical Observations
                                                                 </p>
                                                                 <p className="text-xs font-semibold text-gray-600 leading-relaxed">{rec.historyOfPresentIllness || 'No detailed observations found.'}</p>
                                                             </div>
