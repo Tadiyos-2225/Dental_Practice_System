@@ -4,6 +4,8 @@ import { User } from "./User";
 import { RequestedService } from "./RequestedService";
 import { Payment } from "./Payment";
 import { LabResult } from "./Labresult";
+import { VitalSign } from "./VitalSign";
+import { TreatmentStep } from "./TreatmentStep";
 
 @Entity()
 export class MedicalRecord {
@@ -95,4 +97,10 @@ export class MedicalRecord {
   createdAt: Date;
   @OneToMany(() => LabResult, (labResult) => labResult.medicalRecord)
   labResults?: LabResult[];
+
+  @OneToMany(() => VitalSign, (vital) => vital.medicalRecord)
+  vitals: VitalSign[];
+
+  @OneToMany(() => TreatmentStep, (step) => step.medicalRecord)
+  treatmentSteps: TreatmentStep[];
 }

@@ -15,28 +15,50 @@ export class AppointmentController {
   // ----------------------------------------------------------------------------------------
   static async create(req: Request, res: Response) {
     try {
-      const { patientId, serviceId, appointmentDate, status, checkInStatus, notes } = req.body;
+      const { patientId, serviceId, appointmentDate, duration, operatoryId, doctorId, status, checkInStatus, notes } = req.body;
 
       const patient = await patientRepo.findOne({
         where: { id: patientId },
         relations: ["assignedDoctor"],
       });
 
+      if (!patient) return res.status(400).json({ message: "Invalid patient ID." });
+
       let service: Service | null = null;
       if (serviceId) {
         service = await serviceRepo.findOneBy({ id: serviceId });
-        if (!service) {
-          return res.status(400).json({ message: "Invalid service ID provided." });
-        }
+        if (!service) return res.status(400).json({ message: "Invalid service ID." });
       }
-      if (!patient) {
-        return res.status(400).json({ message: "Invalid patient ID provided." });
+
+      const start = new Date(appointmentDate);
+      const dur = Number(duration) || 30;
+      const end = new Date(start.getTime() + dur * 60000);
+
+      // Conflict Detection Logic (Chair and Doctor)
+      if (operatoryId) {
+        const conflict = await appointmentRepo.createQueryBuilder("app")
+          .where("app.operatoryId = :opId", { opId: operatoryId })
+          .andWhere("(:start < app.endTime AND :end > app.appointmentDate)", { start, end })
+          .getOne();
+        if (conflict) return res.status(409).json({ message: "Chair is already booked for this time slot." });
+      }
+
+      if (doctorId) {
+        const conflict = await appointmentRepo.createQueryBuilder("app")
+          .where("app.doctorUserId = :drId", { drId: doctorId })
+          .andWhere("(:start < app.endTime AND :end > app.appointmentDate)", { start, end })
+          .getOne();
+        if (conflict) return res.status(409).json({ message: "Doctor is already booked for this time slot." });
       }
 
       const appointment = appointmentRepo.create({
         patient,
         service: service || undefined,
-        appointmentDate: new Date(appointmentDate),
+        appointmentDate: start,
+        duration: dur,
+        endTime: end,
+        operatory: operatoryId ? { id: operatoryId } as any : undefined,
+        doctorUser: doctorId ? { id: doctorId } as any : (patient.assignedDoctor || undefined),
         status: status || "Pending",
         checkInStatus: checkInStatus || "Scheduled",
         checkInTime: checkInStatus === "Waiting" ? new Date() : undefined,
@@ -66,6 +88,8 @@ export class AppointmentController {
             assignedDoctor: true,
           },
           service: true,
+          operatory: true,
+          doctorUser: true,
         },
         order: { appointmentDate: "DESC" },
       });
@@ -112,6 +136,8 @@ export class AppointmentController {
             assignedDoctor: true,
           },
           service: true,
+          operatory: true,
+          doctorUser: true,
         },
         order: { appointmentDate: "DESC" },
       });
@@ -148,6 +174,8 @@ export class AppointmentController {
             assignedDoctor: true,
           },
           service: true,
+          operatory: true,
+          doctorUser: true,
         },
         order: { appointmentDate: "DESC" },
       });
@@ -186,6 +214,15 @@ export class AppointmentController {
 
       const updateData = req.body;
 
+      const existing = await appointmentRepo.findOne({
+        where: { id: idToUpdate },
+        relations: ["patient", "doctorUser", "operatory"],
+      });
+
+      if (!existing) {
+        return res.status(404).json({ message: "Appointment not found." });
+      }
+
       // Update patient
       if (updateData.patientId) {
         const patient = await patientRepo.findOne({
@@ -193,43 +230,55 @@ export class AppointmentController {
           relations: ["assignedDoctor"],
         });
 
-        if (!patient) {
-          return res.status(400).json({ message: "Invalid patient ID." });
-        }
+        if (!patient) return res.status(400).json({ message: "Invalid patient ID." });
 
-        updateData.patient = patient;
-        delete updateData.patientId;
+        existing.patient = patient;
       }
 
       // Update service
       if (updateData.serviceId) {
-        const service = await serviceRepo.findOneBy({
-          id: updateData.serviceId,
-        });
-
-        if (!service) {
-          return res.status(400).json({ message: "Invalid service ID." });
-        }
-
-        updateData.service = service;
-        delete updateData.serviceId;
+        const service = await serviceRepo.findOneBy({ id: updateData.serviceId });
+        if (!service) return res.status(400).json({ message: "Invalid service ID." });
+        existing.service = service;
       }
 
-      const result = await appointmentRepo.update(idToUpdate, updateData);
+      // Logic for date/duration/chair conflicts
+      const start = updateData.appointmentDate ? new Date(updateData.appointmentDate) : existing.appointmentDate;
+      const dur = updateData.duration ? Number(updateData.duration) : existing.duration;
+      const end = new Date(start.getTime() + dur * 60000);
 
-      if (result.affected === 0) {
-        return res.status(404).json({ message: "Appointment not found." });
+      const opId = updateData.operatoryId || existing.operatory?.id;
+      const drId = updateData.doctorId || existing.doctorUser?.id;
+
+      if (opId) {
+        const conflict = await appointmentRepo.createQueryBuilder("app")
+          .where("app.id != :id", { id: idToUpdate })
+          .andWhere("app.operatoryId = :opId", { opId })
+          .andWhere("(:start < app.endTime AND :end > app.appointmentDate)", { start, end })
+          .getOne();
+        if (conflict) return res.status(409).json({ message: "Chair is already booked for this time slot." });
       }
 
-      const updated = await appointmentRepo.findOne({
-        where: { id: idToUpdate },
-        relations: {
-          patient: {
-            assignedDoctor: true,
-          },
-          service: true,
-        },
-      });
+      if (drId) {
+        const conflict = await appointmentRepo.createQueryBuilder("app")
+          .where("app.id != :id", { id: idToUpdate })
+          .andWhere("app.doctorUserId = :drId", { drId })
+          .andWhere("(:start < app.endTime AND :end > app.appointmentDate)", { start, end })
+          .getOne();
+        if (conflict) return res.status(409).json({ message: "Doctor is already booked for this time slot." });
+      }
+
+      // Apply updates
+      if (updateData.appointmentDate) existing.appointmentDate = start;
+      if (updateData.duration) existing.duration = dur;
+      existing.endTime = end;
+      if (updateData.operatoryId) existing.operatory = { id: updateData.operatoryId } as any;
+      if (updateData.doctorId) existing.doctorUser = { id: updateData.doctorId } as any;
+      if (updateData.status) existing.status = updateData.status;
+      if (updateData.checkInStatus) existing.checkInStatus = updateData.checkInStatus;
+      if (updateData.notes !== undefined) existing.notes = updateData.notes;
+
+      const updated = await appointmentRepo.save(existing);
 
       return res.json({
         message: "Appointment updated successfully.",
@@ -318,7 +367,7 @@ export class AppointmentController {
 
       const appointments = await appointmentRepo.find({
         where: { patient: { id: patientId } },
-        relations: ["service", "assignedDoctor"],
+        relations: ["service", "assignedDoctor", "operatory", "doctorUser"],
         order: { appointmentDate: "DESC" },
       });
 
@@ -350,6 +399,8 @@ export class AppointmentController {
         relations: {
           patient: true,
           service: true,
+          operatory: true,
+          doctorUser: true,
         },
         order: { appointmentDate: "ASC" },
       });

@@ -17,6 +17,11 @@ import { MedicalCertificate } from '../models/MedicalCertificate';
 import { PatientIntake } from '../models/PatientIntake';
 import dotenv from 'dotenv';
 
+import { Operatory } from '../models/Operatory';
+import { ProcedureCode } from '../models/ProcedureCode';
+import { VitalSign } from '../models/VitalSign';
+import { TreatmentStep } from '../models/TreatmentStep';
+
 dotenv.config();
 
 export const AppDataSource = new DataSource({
@@ -26,7 +31,13 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASS || 'postgres',
   database: process.env.DB_NAME || 'Dental-practice',
-  entities: [User, Role, Service, Patient, Payment, Appointment, Report, MedicalRecord, LabResult, RequestedService, AuditLog, CaseReview, CaseComment, MedicalCertificate, PatientIntake],
+  entities: [
+    User, Role, Service, Patient, Payment, 
+    Appointment, Report, MedicalRecord, LabResult, 
+    RequestedService, AuditLog, CaseReview, CaseComment, 
+    MedicalCertificate, PatientIntake, Operatory, 
+    ProcedureCode, VitalSign, TreatmentStep
+  ],
   synchronize: true,
   logging: true,
 });

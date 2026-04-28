@@ -2,6 +2,7 @@ import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn } f
 import { Patient } from "./Patient";
 import { Service } from "./Service";
 import { User } from "./User";
+import { Operatory } from "./Operatory";
 
 @Entity()
 export class Appointment {
@@ -17,6 +18,15 @@ export class Appointment {
 
   @Column({ type: "timestamp" })
   appointmentDate: Date;
+
+  @Column({ type: "int", default: 30 })
+  duration: number; // in minutes
+
+  @Column({ type: "timestamp", nullable: true })
+  endTime?: Date;
+
+  @ManyToOne(() => Operatory, (operatory) => operatory.appointments, { nullable: true })
+  operatory?: Operatory;
 
   @Column({ default: "Pending" })
   status: string;

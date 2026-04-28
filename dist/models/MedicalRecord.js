@@ -15,6 +15,8 @@ const Patient_1 = require("./Patient");
 const User_1 = require("./User");
 const RequestedService_1 = require("./RequestedService");
 const Labresult_1 = require("./Labresult");
+const VitalSign_1 = require("./VitalSign");
+const TreatmentStep_1 = require("./TreatmentStep");
 let MedicalRecord = class MedicalRecord {
     id;
     description;
@@ -40,6 +42,8 @@ let MedicalRecord = class MedicalRecord {
     files;
     createdAt;
     labResults;
+    vitals;
+    treatmentSteps;
 };
 exports.MedicalRecord = MedicalRecord;
 __decorate([
@@ -134,6 +138,14 @@ __decorate([
     (0, typeorm_1.OneToMany)(() => Labresult_1.LabResult, (labResult) => labResult.medicalRecord),
     __metadata("design:type", Array)
 ], MedicalRecord.prototype, "labResults", void 0);
+__decorate([
+    (0, typeorm_1.OneToMany)(() => VitalSign_1.VitalSign, (vital) => vital.medicalRecord),
+    __metadata("design:type", Array)
+], MedicalRecord.prototype, "vitals", void 0);
+__decorate([
+    (0, typeorm_1.OneToMany)(() => TreatmentStep_1.TreatmentStep, (step) => step.medicalRecord),
+    __metadata("design:type", Array)
+], MedicalRecord.prototype, "treatmentSteps", void 0);
 exports.MedicalRecord = MedicalRecord = __decorate([
     (0, typeorm_1.Entity)()
 ], MedicalRecord);

@@ -20,8 +20,11 @@ import caseReviewRoutes from './routes/caseReviewRoutes';
 import certificateRoutes from './routes/medicalCertificateRoutes';
 import intakeRoutes from './routes/patientIntakeRoutes';
 import path from 'path';
+import billingRoutes from './routes/billingRoutes';
 import { initSocketServer } from './sockets/notificationHandler';
 import { seedCardServices } from './seed/cardServiceSeeder';
+import dashboardRoutes from './routes/dashboardRoutes';
+import appointmentUtilsRoutes from './routes/appointmentUtilsRoutes';
 dotenv.config();
 
 const app = express();
@@ -54,6 +57,10 @@ app.use('/record', recordRoutes);
 app.use('/case-reviews', caseReviewRoutes);
 app.use('/certificates', certificateRoutes);
 app.use('/intake', intakeRoutes);
+app.use('/billing', billingRoutes);
+app.use('/dashboard', dashboardRoutes);
+// Utility endpoints for appointment booking (availability, patient search, quick registration)
+app.use('/', appointmentUtilsRoutes);
 
 // Error handler (MUST be after routes)
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {

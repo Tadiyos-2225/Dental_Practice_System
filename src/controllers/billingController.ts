@@ -1,0 +1,84 @@
+import { Request, Response } from "express";
+import { AppDataSource } from "../config/data_source";
+import { Payment } from "../models/Payment";
+import { RequestedService } from "../models/RequestedService";
+import { Patient } from "../models/Patient";
+
+const paymentRepo = AppDataSource.getRepository(Payment);
+const requestedServiceRepo = AppDataSource.getRepository(RequestedService);
+const patientRepo = AppDataSource.getRepository(Patient);
+
+export class BillingController {
+  // 1. GET PATIENT STATEMENT
+  static async getPatientStatement(req: Request, res: Response) {
+    try {
+      const { patientId } = req.params;
+
+      const services = await requestedServiceRepo.find({
+        where: { patient: { id: patientId } },
+        relations: ["baseService", "payments"],
+        order: { createdAt: "DESC" }
+      });
+
+      const totalBilled = services.reduce((sum, s) => sum + Number(s.due_balance || 0), 0);
+      const totalPaid = services.reduce((sum, s) => sum + Number(s.paid_balance || 0), 0);
+      const outstanding = totalBilled - totalPaid;
+
+      return res.json({
+        services,
+        summary: {
+          totalBilled,
+          totalPaid,
+          outstanding
+        }
+      });
+    } catch (error) {
+      console.error("Error fetching statement:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+
+  // 2. RECORD PARTIAL PAYMENT
+  static async recordPayment(req: Request, res: Response) {
+    try {
+      const { requestedServiceId, amountPaid, method, bankName } = req.body;
+
+      const service = await requestedServiceRepo.findOne({
+        where: { id: requestedServiceId },
+        relations: ["patient"]
+      });
+
+      if (!service) return res.status(404).json({ message: "Requested service not found" });
+
+      const amount = Number(amountPaid);
+      const newPaidBalance = Number(service.paid_balance) + amount;
+      const remaining = Number(service.due_balance) - newPaidBalance;
+
+      // Create payment record
+      const payment = paymentRepo.create({
+        patient: service.patient,
+        requestedService: service,
+        amountPaid: amount,
+        serviceCost: service.due_balance,
+        remainingBalance: remaining,
+        method: method || "Cash",
+        bankName: bankName || undefined
+      });
+
+      await paymentRepo.save(payment);
+
+      // Update service balance
+      service.paid_balance = newPaidBalance;
+      service.payment_status = remaining <= 0 ? "Paid" : "Partial";
+      await requestedServiceRepo.save(service);
+
+      return res.json({
+        message: "Payment recorded successfully",
+        payment
+      });
+    } catch (error) {
+      console.error("Error recording payment:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
+}

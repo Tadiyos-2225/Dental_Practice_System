@@ -14,11 +14,15 @@ const typeorm_1 = require("typeorm");
 const Patient_1 = require("./Patient");
 const Service_1 = require("./Service");
 const User_1 = require("./User");
+const Operatory_1 = require("./Operatory");
 let Appointment = class Appointment {
     id;
     patient;
     service;
     appointmentDate;
+    duration; // in minutes
+    endTime;
+    operatory;
     status;
     checkInTime;
     checkInStatus;
@@ -43,6 +47,18 @@ __decorate([
     (0, typeorm_1.Column)({ type: "timestamp" }),
     __metadata("design:type", Date)
 ], Appointment.prototype, "appointmentDate", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "int", default: 30 }),
+    __metadata("design:type", Number)
+], Appointment.prototype, "duration", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "timestamp", nullable: true }),
+    __metadata("design:type", Date)
+], Appointment.prototype, "endTime", void 0);
+__decorate([
+    (0, typeorm_1.ManyToOne)(() => Operatory_1.Operatory, (operatory) => operatory.appointments, { nullable: true }),
+    __metadata("design:type", Operatory_1.Operatory)
+], Appointment.prototype, "operatory", void 0);
 __decorate([
     (0, typeorm_1.Column)({ default: "Pending" }),
     __metadata("design:type", String)

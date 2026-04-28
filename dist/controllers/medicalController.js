@@ -10,16 +10,22 @@ const RequestedService_1 = require("../models/RequestedService");
 const Labresult_1 = require("../models/Labresult");
 const typeorm_1 = require("typeorm");
 const Appointment_1 = require("../models/Appointment");
+const VitalSign_1 = require("../models/VitalSign");
+const TreatmentStep_1 = require("../models/TreatmentStep");
+const ProcedureCode_1 = require("../models/ProcedureCode");
 const medicalRepo = data_source_1.AppDataSource.getRepository(MedicalRecord_1.MedicalRecord);
 const patientRepo = data_source_1.AppDataSource.getRepository(Patient_1.Patient);
 const userRepo = data_source_1.AppDataSource.getRepository(User_1.User);
 const serviceRepo = data_source_1.AppDataSource.getRepository(Service_1.Service);
 const requestedServiceRepo = data_source_1.AppDataSource.getRepository(RequestedService_1.RequestedService);
 const labResultRepo = data_source_1.AppDataSource.getRepository(Labresult_1.LabResult);
+const vitalRepo = data_source_1.AppDataSource.getRepository(VitalSign_1.VitalSign);
+const treatmentStepRepo = data_source_1.AppDataSource.getRepository(TreatmentStep_1.TreatmentStep);
+const procedureCodeRepo = data_source_1.AppDataSource.getRepository(ProcedureCode_1.ProcedureCode);
 class MedicalController {
     static async createRecord(req, res) {
         try {
-            const { patientId, doctorId, description, prescribedMedicine, dosage, serviceIds, discounts, urgency, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures } = req.body;
+            const { patientId, doctorId, description, prescribedMedicine, dosage, serviceIds, discounts, urgency, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures, vitalSigns } = req.body;
             const uploadedFiles = req.files;
             const filePaths = uploadedFiles?.map(file => ({
                 filename: file.originalname,
@@ -94,11 +100,38 @@ class MedicalController {
                 dosage,
                 medications: typeof medications === 'string' ? JSON.parse(medications) : medications,
                 treatmentPlan: parsedTreatmentPlan,
-                procedures: typeof procedures === 'string' ? JSON.parse(procedures) : procedures,
                 toothData: typeof toothData === 'string' ? JSON.parse(toothData) : toothData,
                 documents: filePaths
             });
             const savedRecord = await medicalRepo.save(record);
+            // ✅ Save Structured Vital Signs
+            const parsedVitals = typeof vitalSigns === 'string' ? JSON.parse(vitalSigns) : vitalSigns;
+            if (parsedVitals) {
+                const vital = vitalRepo.create({
+                    ...parsedVitals,
+                    medicalRecord: savedRecord,
+                    patient: patient
+                });
+                await vitalRepo.save(vital);
+            }
+            // ✅ Save Structured Treatment Steps (from procedures)
+            const procList = typeof procedures === 'string' ? JSON.parse(procedures) : (procedures || []);
+            if (Array.isArray(procList) && procList.length > 0) {
+                for (const p of procList) {
+                    if (!p?.name)
+                        continue;
+                    const procCode = await procedureCodeRepo.findOneBy({ description: p.name });
+                    const step = treatmentStepRepo.create({
+                        procedure: procCode || { description: p.name },
+                        notes: p.notes,
+                        cost: Number(p.cost || 0),
+                        status: "Completed",
+                        completedAt: new Date(),
+                        medicalRecord: savedRecord
+                    });
+                    await treatmentStepRepo.save(step);
+                }
+            }
             // Link requested services to this record and persist
             if (requestedServices.length > 0) {
                 for (const rs of requestedServices) {
@@ -225,7 +258,7 @@ class MedicalController {
         try {
             const record = await medicalRepo.findOne({
                 where: { id: recordId },
-                relations: ["doctor", "patient", "services", "services.baseService"],
+                relations: ["doctor", "patient", "services", "services.baseService", "vitals", "treatmentSteps", "treatmentSteps.procedure"],
             });
             if (!record)
                 return res.status(404).json({ message: "Record not found" });
@@ -458,7 +491,7 @@ class MedicalController {
         try {
             const records = await medicalRepo.find({
                 where: { patient: { id: patientId } },
-                relations: ["doctor", "services", "services.baseService"],
+                relations: ["doctor", "services", "services.baseService", "vitals", "treatmentSteps", "treatmentSteps.procedure"],
                 order: { createdAt: "DESC" },
             });
             return res.status(200).json({ count: records.length, records });

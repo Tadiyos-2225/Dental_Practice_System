@@ -2,6 +2,8 @@ import { Patient } from "./Patient";
 import { User } from "./User";
 import { RequestedService } from "./RequestedService";
 import { LabResult } from "./Labresult";
+import { VitalSign } from "./VitalSign";
+import { TreatmentStep } from "./TreatmentStep";
 export declare class MedicalRecord {
     id: string;
     description?: string;
@@ -54,4 +56,6 @@ export declare class MedicalRecord {
     }[];
     createdAt: Date;
     labResults?: LabResult[];
+    vitals: VitalSign[];
+    treatmentSteps: TreatmentStep[];
 }

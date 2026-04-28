@@ -8,6 +8,9 @@ import { RequestedService } from "../models/RequestedService";
 import { LabResult } from "../models/Labresult";
 import { In, Between } from "typeorm";
 import { Appointment } from "../models/Appointment";
+import { VitalSign } from "../models/VitalSign";
+import { TreatmentStep } from "../models/TreatmentStep";
+import { ProcedureCode } from "../models/ProcedureCode";
 
 const medicalRepo = AppDataSource.getRepository(MedicalRecord);
 const patientRepo = AppDataSource.getRepository(Patient);
@@ -15,6 +18,9 @@ const userRepo = AppDataSource.getRepository(User);
 const serviceRepo = AppDataSource.getRepository(Service);
 const requestedServiceRepo = AppDataSource.getRepository(RequestedService);
 const labResultRepo = AppDataSource.getRepository(LabResult);
+const vitalRepo = AppDataSource.getRepository(VitalSign);
+const treatmentStepRepo = AppDataSource.getRepository(TreatmentStep);
+const procedureCodeRepo = AppDataSource.getRepository(ProcedureCode);
 
 export class MedicalController {
 
@@ -24,7 +30,7 @@ export class MedicalController {
       const {
         patientId, doctorId, description, prescribedMedicine, dosage, serviceIds, discounts, urgency, toothData,
         chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination,
-        medications, treatmentPlan, procedures
+        medications, treatmentPlan, procedures, vitalSigns
       } = req.body;
 
       const uploadedFiles = req.files as Express.Multer.File[];
@@ -109,12 +115,40 @@ export class MedicalController {
         dosage,
         medications: typeof medications === 'string' ? JSON.parse(medications) : medications,
         treatmentPlan: parsedTreatmentPlan,
-        procedures: typeof procedures === 'string' ? JSON.parse(procedures) : procedures,
         toothData: typeof toothData === 'string' ? JSON.parse(toothData) : toothData,
         documents: filePaths
       });
 
       const savedRecord = await medicalRepo.save(record);
+
+      // ✅ Save Structured Vital Signs
+      const parsedVitals = typeof vitalSigns === 'string' ? JSON.parse(vitalSigns) : vitalSigns;
+      if (parsedVitals) {
+        const vital = vitalRepo.create({
+          ...parsedVitals,
+          medicalRecord: savedRecord,
+          patient: patient
+        });
+        await vitalRepo.save(vital);
+      }
+
+      // ✅ Save Structured Treatment Steps (from procedures)
+      const procList = typeof procedures === 'string' ? JSON.parse(procedures) : (procedures || []);
+      if (Array.isArray(procList) && procList.length > 0) {
+        for (const p of procList) {
+          if (!p?.name) continue;
+          const procCode = await procedureCodeRepo.findOneBy({ description: p.name });
+          const step = treatmentStepRepo.create({
+            procedure: procCode || { description: p.name } as any,
+            notes: p.notes,
+            cost: Number(p.cost || 0),
+            status: "Completed",
+            completedAt: new Date(),
+            medicalRecord: savedRecord
+          });
+          await treatmentStepRepo.save(step);
+        }
+      }
 
       // Link requested services to this record and persist
       if (requestedServices.length > 0) {
@@ -246,7 +280,7 @@ export class MedicalController {
     try {
       const record = await medicalRepo.findOne({
         where: { id: recordId },
-        relations: ["doctor", "patient", "services", "services.baseService"],
+        relations: ["doctor", "patient", "services", "services.baseService", "vitals", "treatmentSteps", "treatmentSteps.procedure"],
       });
 
       if (!record) return res.status(404).json({ message: "Record not found" });
@@ -492,7 +526,7 @@ export class MedicalController {
     try {
       const records = await medicalRepo.find({
         where: { patient: { id: patientId } },
-        relations: ["doctor", "services", "services.baseService"],
+        relations: ["doctor", "services", "services.baseService", "vitals", "treatmentSteps", "treatmentSteps.procedure"],
         order: { createdAt: "DESC" },
       });
 

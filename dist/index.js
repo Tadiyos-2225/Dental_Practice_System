@@ -25,8 +25,11 @@ const caseReviewRoutes_1 = __importDefault(require("./routes/caseReviewRoutes"))
 const medicalCertificateRoutes_1 = __importDefault(require("./routes/medicalCertificateRoutes"));
 const patientIntakeRoutes_1 = __importDefault(require("./routes/patientIntakeRoutes"));
 const path_1 = __importDefault(require("path"));
+const billingRoutes_1 = __importDefault(require("./routes/billingRoutes"));
 const notificationHandler_1 = require("./sockets/notificationHandler");
 const cardServiceSeeder_1 = require("./seed/cardServiceSeeder");
+const dashboardRoutes_1 = __importDefault(require("./routes/dashboardRoutes"));
+const appointmentUtilsRoutes_1 = __importDefault(require("./routes/appointmentUtilsRoutes"));
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const server = (0, http_1.createServer)(app);
@@ -53,6 +56,10 @@ app.use('/record', recordRoutes_1.default);
 app.use('/case-reviews', caseReviewRoutes_1.default);
 app.use('/certificates', medicalCertificateRoutes_1.default);
 app.use('/intake', patientIntakeRoutes_1.default);
+app.use('/billing', billingRoutes_1.default);
+app.use('/dashboard', dashboardRoutes_1.default);
+// Utility endpoints for appointment booking (availability, patient search, quick registration)
+app.use('/', appointmentUtilsRoutes_1.default);
 // Error handler (MUST be after routes)
 app.use((err, req, res, next) => {
     console.error("❌ GLOBAL ERROR CAUGHT:");
