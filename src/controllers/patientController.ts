@@ -124,6 +124,45 @@ const normalizeGender = (gender: any): "Male" | "Female" | undefined => {
   return undefined;
 };
 
+// Parse Excel date (handles both serial numbers and date strings)
+const parseExcelDate = (value: any): Date | undefined => {
+  if (!value) return undefined;
+  try {
+    // If it's an Excel serial date number
+    if (typeof value === 'number') {
+      // Excel's epoch is 1900-01-01, but there's a leap year bug (it thinks 1900 was a leap year)
+      // Adjust for that bug for dates >= 1900-03-01
+      let excelDate = value;
+      if (excelDate >= 60) {
+        excelDate -= 1;
+      }
+      
+      // Convert to JavaScript date (Excel epoch is 1900-01-01, JS is 1970-01-01)
+      const utcMilliseconds = (excelDate - 25569) * 86400 * 1000;
+      const date = new Date(utcMilliseconds);
+      
+      // Return the date as UTC to avoid timezone issues
+      return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+    }
+    // If it's a string, try parsing it directly
+    if (typeof value === 'string') {
+      // Try parsing as YYYY-MM-DD first
+      if (value.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        const [year, month, day] = value.split('-').map(Number);
+        return new Date(Date.UTC(year, month - 1, day));
+      }
+      // Try other string formats
+      const parsed = new Date(value);
+      if (!isNaN(parsed.getTime())) {
+        return new Date(Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()));
+      }
+    }
+  } catch (e) {
+    console.error("Error parsing date:", e);
+  }
+  return undefined;
+};
+
 export class PatientController {
   static async filterPatientsByPaymentStatus(req: Request, res: Response) {
     try {
@@ -149,14 +188,26 @@ export class PatientController {
     }
   }
   static async activatePatient(patient: Patient, repo: Repository<Patient>) {
-    const fifteenDaysFromNow = new Date();
-    fifteenDaysFromNow.setDate(fifteenDaysFromNow.getDate() + 15);
-    patient.serviceEndDate = fifteenDaysFromNow;
+    // Set service end date to 15 days from now, in UTC
+    const today = new Date();
+    const fifteenDaysFromNowUTC = new Date(Date.UTC(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + 15
+    ));
+    patient.serviceEndDate = fifteenDaysFromNowUTC;
     await repo.save(patient);
   }
   static getPatientStatus(patient: Patient): "Active" | "Inactive" {
     if (!patient.serviceEndDate) return "Inactive";
-    return new Date(patient.serviceEndDate) > new Date() ? "Active" : "Inactive";
+    
+    // Compare using UTC dates to avoid timezone issues
+    const today = new Date();
+    const todayUTC = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+    const serviceEnd = new Date(patient.serviceEndDate);
+    const serviceEndUTC = new Date(Date.UTC(serviceEnd.getFullYear(), serviceEnd.getMonth(), serviceEnd.getDate()));
+    
+    return serviceEndUTC > todayUTC ? "Active" : "Inactive";
   }
   static async createPatient(req: Request, res: Response) {
     try {
@@ -178,8 +229,8 @@ export class PatientController {
         documents
       } = req.body;
 
-      if (!firstName || !lastName || !phoneNumber)
-        return res.status(400).json({ message: "First name, last name, and phone number are required" });
+      if (!firstName || !lastName || !phoneNumber || !cardNumber)
+        return res.status(400).json({ message: "First name, last name, phone number, and card number are required" });
 
       const existingPhone = await patientRepo.findOne({ where: { phoneNumber } });
       if (existingPhone) return res.status(400).json({ message: "A patient with this phone number already exists" });
@@ -238,9 +289,17 @@ export class PatientController {
   }
   static async getAllPatients(req: Request, res: Response) {
     try {
-      const patients = await patientRepo.find({ relations: ["assignedDoctor"], order: { createdAt: "DESC" } });
-      const patientsWithStatus = patients.map((p) => ({ ...p, status: PatientController.getPatientStatus(p) }));
-      return res.status(200).json(patientsWithStatus);
+      const patients = await patientRepo.find({ relations: ["assignedDoctor", "payments"], order: { createdAt: "DESC" } });
+      const patientsWithData = patients.map((p) => {
+        // Calculate total unpaid balance
+        const totalUnpaidBalance = p.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
+        return { 
+          ...p, 
+          status: PatientController.getPatientStatus(p),
+          totalUnpaidBalance
+        };
+      });
+      return res.status(200).json(patientsWithData);
     } catch (error) {
       console.error("Error fetching patients:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -257,15 +316,24 @@ export class PatientController {
         relations: [
           "assignedDoctor",
           "appointments",
+          "appointments.service",
+          "appointments.operatory",
+          "appointments.doctorUser",
           "payments",
           "payments.requestedService",
           "payments.requestedService.baseService",
           "medicalRecords",
+          "medicalRecords.doctor",
+          "medicalRecords.services",
+          "medicalRecords.services.baseService",
+          "services",
+          "services.baseService",
         ],
       });
 
       if (!patient) return res.status(404).json({ message: "Patient not found" });
-      return res.status(200).json({ ...patient, status: PatientController.getPatientStatus(patient) });
+      const totalUnpaidBalance = patient.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
+      return res.status(200).json({ ...patient, status: PatientController.getPatientStatus(patient), totalUnpaidBalance });
     } catch (error) {
       console.error("Error fetching patient by ID:", error);
       return res.status(500).json({ message: "Failed to fetch patient data", error: (error as any).message });
@@ -297,9 +365,13 @@ export class PatientController {
         if (existingPhone) return res.status(400).json({ message: "This phone number is already assigned to another patient" });
       }
 
-      if (cardNumber && cardNumber !== patient.cardNumber) {
-        const existingCard = await patientRepo.findOne({ where: { cardNumber } });
-        if (existingCard) return res.status(400).json({ message: "Card number already in use" });
+      if (cardNumber !== undefined) {
+        if (!cardNumber)
+          return res.status(400).json({ message: "Card number cannot be empty" });
+        if (cardNumber !== patient.cardNumber) {
+          const existingCard = await patientRepo.findOne({ where: { cardNumber } });
+          if (existingCard) return res.status(400).json({ message: "Card number already in use" });
+        }
       }
 
       let assignedDoctor = patient.assignedDoctor;
@@ -360,9 +432,22 @@ export class PatientController {
       await patientRepo.remove(patient);
       await AuditLogger.log(req, "DELETE_PATIENT", "PATIENTS", { patientId: id, patientName: `${patient.firstName} ${patient.lastName}` });
       return res.status(200).json({ message: "Patient deleted successfully" });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error deleting patient:", error);
-      return res.status(500).json({ message: "Internal server error" });
+      
+      let errorMessage = "Failed to delete patient";
+      
+      if (error.code === '23503') {
+        // Foreign key constraint violation
+        errorMessage = "Patient cannot be deleted because they have associated records (appointments, payments, medical records, etc.)";
+      } else if (error.message) {
+        errorMessage = `Failed to delete patient: ${error.message}`;
+      }
+      
+      return res.status(500).json({ 
+        message: errorMessage,
+        error: error.message || "Internal server error"
+      });
     }
   }
   static async bulkUploadPatients(req: Request, res: Response) {
@@ -388,118 +473,150 @@ export class PatientController {
         return res.status(400).json({ success: false, message: "Excel file is empty" });
       }
 
-      // 1. Check for internal duplicates in the Excel file
-      const cardNumbersInFile = data
-        .map(row => (row["CardNumber"] || row["Card"] || "").toString().trim())
-        .filter(Boolean);
-      
-      const internalDuplicates = cardNumbersInFile.filter((item, index) => cardNumbersInFile.indexOf(item) !== index);
-      if (internalDuplicates.length > 0) {
-        return res.status(400).json({ 
-          success: false,
-          message: `Duplicate card numbers found within the file: ${[...new Set(internalDuplicates)].join(", ")}` 
-        });
-      }
+      const validRecords: any[] = [];
+      const invalidRecords: Array<{
+        row: number;
+        data: any;
+        errors: string[];
+      }> = [];
 
-      const phoneNumbersInFile = data
-        .map(row => (row["Phone"] || row["PhoneNumber"] || "").toString().trim())
-        .filter(Boolean);
+      // Collect all card/phone numbers for duplicate checks
+      const allCardNumbers: string[] = [];
+      const allPhoneNumbers: string[] = [];
 
-      const phoneDuplicates = phoneNumbersInFile.filter((item, index) => phoneNumbersInFile.indexOf(item) !== index);
-      if (phoneDuplicates.length > 0) {
-        return res.status(400).json({ 
-          success: false,
-          message: `Duplicate phone numbers found within the file: ${[...new Set(phoneDuplicates)].join(", ")}` 
-        });
-      }
+      // Step 1: Pre-validate each row and collect card/phone numbers
+      data.forEach((row, index) => {
+        const rowNumber = index + 2; // Excel rows start at 1, plus header
+        const errors: string[] = [];
 
-      // 2. Check for duplicates against the database
-      if (cardNumbersInFile.length > 0) {
-        const existingPatients = await patientRepo.find({
-          where: { cardNumber: In(cardNumbersInFile) },
+        const firstName = row["First Name"] || row["FirstName"];
+        const lastName = row["Last Name"] || row["LastName"];
+        const phone = (row["Phone"] || row["PhoneNumber"] || "").toString().trim();
+        const card = (row["CardNumber"] || row["Card"] || "").toString().trim();
+
+        if (!firstName) errors.push("First Name is required");
+        if (!lastName) errors.push("Last Name is required");
+        if (!phone) errors.push("Phone is required");
+        if (!card) errors.push("Card Number is required");
+
+        if (errors.length === 0) {
+          allCardNumbers.push(card);
+          allPhoneNumbers.push(phone);
+          validRecords.push({ rowNumber, data: row });
+        } else {
+          invalidRecords.push({ row: rowNumber, data: row, errors });
+        }
+      });
+
+      // Step 2: Check for internal duplicates
+      const internalCardDuplicates = new Set<string>();
+      const internalPhoneDuplicates = new Set<string>();
+      const seenCards = new Set<string>();
+      const seenPhones = new Set<string>();
+
+      allCardNumbers.forEach(card => {
+        if (seenCards.has(card)) {
+          internalCardDuplicates.add(card);
+        }
+        seenCards.add(card);
+      });
+
+      allPhoneNumbers.forEach(phone => {
+        if (seenPhones.has(phone)) {
+          internalPhoneDuplicates.add(phone);
+        }
+        seenPhones.add(phone);
+      });
+
+      // Step 3: Check duplicates against database
+      const existingCardNumbers: string[] = [];
+      const existingPhoneNumbers: string[] = [];
+
+      if (allCardNumbers.length > 0) {
+        const existingCards = await patientRepo.find({
+          where: { cardNumber: In(allCardNumbers) },
           select: ["cardNumber"]
         });
-
-        if (existingPatients.length > 0) {
-          const existingCards = existingPatients.map(p => p.cardNumber);
-          return res.status(400).json({ 
-            success: false,
-            message: `The following card numbers already exist in the system: ${existingCards.join(", ")}` 
-          });
-        }
+        existingCardNumbers.push(...existingCards.map(p => p.cardNumber));
       }
 
-      if (phoneNumbersInFile.length > 0) {
-        const uniquePhonesInFile = [...new Set(phoneNumbersInFile)];
+      if (allPhoneNumbers.length > 0) {
+        const uniquePhones = [...new Set(allPhoneNumbers)];
         const existingPhones = await patientRepo.find({
-          where: { phoneNumber: In(uniquePhonesInFile) },
+          where: { phoneNumber: In(uniquePhones) },
           select: ["phoneNumber"]
         });
+        existingPhoneNumbers.push(...existingPhones.map(p => p.phoneNumber));
+      }
 
-        if (existingPhones.length > 0) {
-          const phones = existingPhones.map(p => p.phoneNumber);
-          return res.status(400).json({ 
-            success: false,
-            message: `The following phone numbers already exist in the system: ${phones.join(", ")}` 
+      // Step 4: Filter valid records to remove those with duplicates
+      const finalValidRecords: any[] = [];
+      validRecords.forEach(record => {
+        const card = (record.data["CardNumber"] || record.data["Card"] || "").toString().trim();
+        const phone = (record.data["Phone"] || record.data["PhoneNumber"] || "").toString().trim();
+        const errors: string[] = [];
+
+        if (internalCardDuplicates.has(card)) {
+          errors.push(`Duplicate card number "${card}" within the file`);
+        }
+        if (internalPhoneDuplicates.has(phone)) {
+          errors.push(`Duplicate phone number "${phone}" within the file`);
+        }
+        if (existingCardNumbers.includes(card)) {
+          errors.push(`Card number "${card}" already exists in the system`);
+        }
+        if (existingPhoneNumbers.includes(phone)) {
+          errors.push(`Phone number "${phone}" already exists in the system`);
+        }
+
+        if (errors.length === 0) {
+          finalValidRecords.push(record);
+        } else {
+          invalidRecords.push({ row: record.rowNumber, data: record.data, errors });
+        }
+      });
+
+      // Step 5: Save valid records
+      let savedCount = 0;
+      if (finalValidRecords.length > 0) {
+        const patientsToCreate = finalValidRecords.map(record => {
+          const createdAt = parseExcelDate(record.data["Created Date"] || record.data["CreatedDate"]);
+          return patientRepo.create({
+            firstName: record.data["First Name"] || record.data["FirstName"],
+            lastName: record.data["Last Name"] || record.data["LastName"],
+            phoneNumber: (record.data["Phone"] || record.data["PhoneNumber"] || "").toString().trim(),
+            gender: normalizeGender(record.data["Gender"]),
+            age: (record.data["Age"] && !isNaN(Number(record.data["Age"]))) ? Number(record.data["Age"]) : undefined,
+            cardNumber: (record.data["CardNumber"] || record.data["Card"] || "").toString().trim(),
+            city: record.data["City"],
+            subcity: record.data["Subcity"],
+            houseNumber: record.data["HouseNumber"],
+            createdAt,
           });
+        });
+
+        const savedPatients = await patientRepo.save(patientsToCreate);
+        savedCount = savedPatients.length;
+
+        // Activate all new patients for 15 days
+        for (const p of savedPatients) {
+          await PatientController.activatePatient(p, patientRepo);
         }
       }
 
-      // 3. Validate required fields in each row
-      const invalidRows = data.filter(row => {
-        const first = row["First Name"] || row["FirstName"];
-        const last = row["Last Name"] || row["LastName"];
-        const phone = row["Phone"] || row["PhoneNumber"];
-        return !first || !last || !phone;
-      });
-
-      if (invalidRows.length > 0) {
-        return res.status(400).json({ 
-          success: false,
-          message: `Some rows are missing required fields (First Name, Last Name, Phone Number). Total invalid rows: ${invalidRows.length}` 
-        });
-      }
-
-      const patientsToCreate = data.map(row => {
-        return patientRepo.create({
-          firstName: row["First Name"] || row["FirstName"],
-          lastName: row["Last Name"] || row["LastName"],
-          phoneNumber: String(row["Phone"] || row["PhoneNumber"] || ""),
-          gender: normalizeGender(row["Gender"]),
-          age: (row["Age"] && !isNaN(Number(row["Age"]))) ? Number(row["Age"]) : undefined,
-          cardNumber: row["CardNumber"] || row["Card"] ? String(row["CardNumber"] || row["Card"]).trim() : undefined,
-          city: row["City"],
-          subcity: row["Subcity"],
-          houseNumber: row["HouseNumber"],
-        });
-      });
-
-      const savedPatients = await patientRepo.save(patientsToCreate);
-
-      // Activate all new patients
-      for (const p of savedPatients) {
-        await PatientController.activatePatient(p, patientRepo);
-      }
-
-      return res.status(201).json({
-        message: `${savedPatients.length} patients uploaded successfully`,
-        count: savedPatients.length
+      return res.status(207).json({ // 207 Multi-Status
+        success: true,
+        message: `${savedCount} patients uploaded successfully. ${invalidRecords.length} invalid records.`,
+        validCount: savedCount,
+        invalidCount: invalidRecords.length,
+        invalidRecords: invalidRecords
       });
 
     } catch (error: any) {
       console.error("Error bulk uploading patients:", error);
-      let message = "Bulk upload failed";
-      
-      if (error.code === "23505") {
-        message = "Duplicate record found in database. One or more card numbers or phone numbers already exist.";
-      } else if (error.message) {
-        message = `Bulk upload failed: ${error.message}`;
-      }
-
       return res.status(500).json({ 
         success: false,
-        message, 
-        error: error.message || "Internal server error" 
+        message: `Bulk upload failed: ${error.message}`
       });
     }
   }
@@ -577,11 +694,20 @@ export class PatientController {
           { phoneNumber: ILike(`%${query}%`) },
           { cardNumber: ILike(`%${query}%`) },
         ],
-        relations: ["assignedDoctor"], // include doctor info
+        relations: ["assignedDoctor", "payments"],
         order: { createdAt: "DESC" },
       });
 
-      return res.status(200).json(patients);
+      const patientsWithData = patients.map((p) => {
+        const totalUnpaidBalance = p.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
+        return { 
+          ...p, 
+          status: PatientController.getPatientStatus(p),
+          totalUnpaidBalance
+        };
+      });
+
+      return res.status(200).json(patientsWithData);
     } catch (error) {
       console.error("Error searching patients:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -803,7 +929,7 @@ export class PatientController {
 
       const histories = await medicalRepo.find({
         where: { patient: { id: patientId } },
-        relations: ["doctor", "services", "notes", "files"],
+        relations: ["doctor", "services", "services.baseService", "notes", "files"],
         order: { createdAt: "DESC" },
       });
 
@@ -832,7 +958,7 @@ export class PatientController {
 
       const medicalHistories = await medicalRepo.find({
         where: { patient: { id } },
-        relations: ["doctor", "services"],
+        relations: ["doctor", "services", "services.baseService"],
         order: { createdAt: "DESC" },
       });
 
@@ -860,7 +986,7 @@ export class PatientController {
 
       const assignedPatients = await patientRepo.find({
         where: { assignedDoctor: { id: doctorId } },
-        relations: ["assignedDoctor", "medicalRecords", "medicalRecords.services", "medicalRecords.services.baseService", "appointments", "payments"],
+        relations: ["assignedDoctor", "medicalRecords", "medicalRecords.doctor", "medicalRecords.services", "medicalRecords.services.baseService", "appointments", "appointments.service", "appointments.operatory", "appointments.doctorUser", "payments", "payments.requestedService", "payments.requestedService.baseService", "services", "services.baseService"],
         order: { createdAt: "DESC" },
       });
 
@@ -869,12 +995,16 @@ export class PatientController {
       }
 
 
-      const patientsWithStatus = assignedPatients.map((patient) => ({
-        ...patient,
-        status: PatientController.getPatientStatus(patient),
-      }));
+      const patientsWithData = assignedPatients.map((patient) => {
+        const totalUnpaidBalance = patient.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
+        return {
+          ...patient,
+          status: PatientController.getPatientStatus(patient),
+          totalUnpaidBalance
+        };
+      });
 
-      return res.status(200).json(patientsWithStatus);
+      return res.status(200).json(patientsWithData);
     } catch (error) {
       console.error("Error fetching assigned patients:", error);
       return res.status(500).json({

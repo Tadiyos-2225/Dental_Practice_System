@@ -10,7 +10,7 @@ export declare class Patient {
     gender?: "Male" | "Female";
     age?: number;
     phoneNumber: string;
-    cardNumber?: string;
+    cardNumber: string;
     email?: string;
     city?: string;
     subcity?: string;

@@ -15,13 +15,19 @@ const requestedServiceRepo = AppDataSource.getRepository(RequestedService);
 
 export class PaymentController {
   /** 🧾 Create a new payment and update remaining balance */
-  static async create(req: Request, res: Response) {
-    try {
-      const { patientId, requestedServiceId, serviceId, amountPaid, method, bankName, discount } = req.body;
+    static async create(req: Request, res: Response) {
+        try {
+            const { patientId, requestedServiceId, serviceId, amountPaid, method, bankName, ftNumber, discount, companyName, note } = req.body;
 
-      if (!patientId || (!requestedServiceId && !serviceId) || !amountPaid) {
-        return res.status(400).json({ message: "Missing required fields" });
-      }
+            if (!patientId || (!requestedServiceId && !serviceId) || !amountPaid) {
+                return res.status(400).json({ message: "Missing required fields" });
+            }
+            if (method === "Bank" && (!bankName || !ftNumber)) {
+                return res.status(400).json({ message: "Bank Name and FT Number are required for Bank payments" });
+            }
+            if (method === "Credit" && !companyName) {
+                return res.status(400).json({ message: "Company Name is required for Credit payments" });
+            }
 
       const patient = await patientRepo.findOne({ where: { id: patientId } });
       let requestedService: RequestedService | null = null;
@@ -83,14 +89,17 @@ export class PaymentController {
       const remainingBalanceAfterThis = Math.max((serviceCost - discountAmount) - (totalPreviouslyPaid + amount), 0);
 
       const newPayment = paymentRepo.create({
-        patient,
-        requestedService,
-        amountPaid: amount,
-        serviceCost,
-        remainingBalance: remainingBalanceAfterThis,
-        method: method || "Cash",
-        bankName: bankName || null,
-      });
+                patient,
+                requestedService,
+                amountPaid: amount,
+                serviceCost,
+                remainingBalance: remainingBalanceAfterThis,
+                method: method || "Cash",
+                bankName: bankName || null,
+                ftNumber: ftNumber || null,
+                companyName: companyName || null,
+                note: note || null,
+            });
 
       await paymentRepo.save(newPayment);
 
@@ -237,6 +246,7 @@ export class PaymentController {
         .where("LOWER(patient.firstName) LIKE LOWER(:q)", { q: `%${query}%` })
         .orWhere("LOWER(patient.lastName) LIKE LOWER(:q)", { q: `%${query}%` })
         .orWhere("CAST(patient.cardNumber AS TEXT) LIKE :q", { q: `%${query}%` })
+        .orWhere("CAST(patient.phoneNumber AS TEXT) LIKE :q", { q: `%${query}%` })
         .getMany();
 
       return res.json(payments);
@@ -292,37 +302,56 @@ export class PaymentController {
   }
 
   /** ✏️ Update payment and recalculate balances */
-  static async update(req: Request, res: Response) {
-    try {
-      const { id } = req.params;
-      const { amountPaid } = req.body;
+    static async update(req: Request, res: Response) {
+        try {
+            const { id } = req.params;
+            const { amountPaid, method, bankName, ftNumber, companyName, note } = req.body;
 
-      const payment = await paymentRepo.findOne({
-        where: { id },
-        relations: ["requestedService", "requestedService.baseService", "patient"],
-      });
+            const payment = await paymentRepo.findOne({
+                where: { id },
+                relations: ["requestedService", "requestedService.baseService", "patient"],
+            });
 
-      if (!payment) return res.status(404).json({ message: "Payment not found" });
+            if (!payment) return res.status(404).json({ message: "Payment not found" });
 
-      const serviceCost = Number(payment.requestedService.baseService.price);
-      payment.amountPaid = Number(amountPaid);
+            const newMethod = method ?? payment.method;
+            if (newMethod === "Bank" && !bankName && !payment.bankName && !ftNumber && !payment.ftNumber) {
+                return res.status(400).json({ message: "Bank Name and FT Number are required for Bank payments" });
+            }
+            if (newMethod === "Credit" && !companyName && !payment.companyName) {
+                return res.status(400).json({ message: "Company Name is required for Credit payments" });
+            }
 
-      // Recalculate remaining balance for this payment record
-      const previousPayments = await paymentRepo.find({
-        where: {
-          requestedService: { id: payment.requestedService.id },
-          id: Not(id),
-        },
-      });
+      if (amountPaid !== undefined) {
+        const serviceCost = Number(payment.requestedService.baseService.price);
+        payment.amountPaid = Number(amountPaid);
 
-      const totalPreviouslyPaid = previousPayments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
-      const discountAmount = Number(payment.requestedService.discount || 0);
-      payment.remainingBalance = Math.max((serviceCost - discountAmount) - (totalPreviouslyPaid + payment.amountPaid), 0);
+        // Recalculate remaining balance for this payment record
+        const previousPayments = await paymentRepo.find({
+          where: {
+            requestedService: { id: payment.requestedService.id },
+            id: Not(id),
+          },
+        });
 
-      await paymentRepo.save(payment);
+        const totalPreviouslyPaid = previousPayments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
+        const discountAmount = Number(payment.requestedService.discount || 0);
+        payment.remainingBalance = Math.max((serviceCost - discountAmount) - (totalPreviouslyPaid + payment.amountPaid), 0);
+      }
 
-      // 🔄 Sync RequestedService status and totals
-      await PaymentController.syncRequestedService(payment.requestedService.id);
+      // Update other fields if provided
+            if (method !== undefined) payment.method = method;
+            if (bankName !== undefined) payment.bankName = bankName;
+            if (ftNumber !== undefined) payment.ftNumber = ftNumber;
+            if (companyName !== undefined) payment.companyName = companyName;
+            if (note !== undefined) payment.note = note;
+
+            await paymentRepo.save(payment);
+
+      // 🔄 Sync RequestedService status and totals if amount changed
+      if (amountPaid !== undefined) {
+        await PaymentController.syncRequestedService(payment.requestedService.id);
+      }
 
       const totalRemainingBalance = await PaymentController.getPatientTotalBalance(payment.patient.id);
 
@@ -364,9 +393,21 @@ export class PaymentController {
         message: "Payment deleted successfully",
         totalRemainingBalance,
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Delete payment error:", error);
-      return res.status(500).json({ message: "Server error" });
+      
+      let errorMessage = "Failed to delete payment";
+      
+      if (error.code === '23503') {
+        errorMessage = "Payment cannot be deleted because it has associated records";
+      } else if (error.message) {
+        errorMessage = `Failed to delete payment: ${error.message}`;
+      }
+      
+      return res.status(500).json({ 
+        message: errorMessage,
+        error: error.message || "Server error"
+      });
     }
   }
 }

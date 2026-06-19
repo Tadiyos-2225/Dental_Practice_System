@@ -29,6 +29,15 @@
     @Column({ type: "varchar", nullable: true })
     bankName: string;
 
+    @Column({ type: "varchar", nullable: true })
+    ftNumber: string; // Bank Transaction ID
+    
+    @Column({ type: "varchar", nullable: true })
+    companyName: string; // For Credit payments
+    
+    @Column({ type: "text", nullable: true })
+    note: string; // For Credit payments
+
     @CreateDateColumn()
     createdAt: Date;
   }

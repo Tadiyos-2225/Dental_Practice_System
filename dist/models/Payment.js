@@ -22,6 +22,9 @@ let Payment = class Payment {
     remainingBalance;
     method;
     bankName;
+    ftNumber; // Bank Transaction ID
+    companyName; // For Credit payments
+    note; // For Credit payments
     createdAt;
 };
 exports.Payment = Payment;
@@ -57,6 +60,18 @@ __decorate([
     (0, typeorm_1.Column)({ type: "varchar", nullable: true }),
     __metadata("design:type", String)
 ], Payment.prototype, "bankName", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "varchar", nullable: true }),
+    __metadata("design:type", String)
+], Payment.prototype, "ftNumber", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "varchar", nullable: true }),
+    __metadata("design:type", String)
+], Payment.prototype, "companyName", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "text", nullable: true }),
+    __metadata("design:type", String)
+], Payment.prototype, "note", void 0);
 __decorate([
     (0, typeorm_1.CreateDateColumn)(),
     __metadata("design:type", Date)

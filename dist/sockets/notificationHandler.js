@@ -5,9 +5,10 @@ const socket_io_1 = require("socket.io");
 // Map to store userId -> socketId
 const userSockets = new Map();
 const initSocketServer = (server) => {
+    const frontendUrl = process.env.FRONTEND_URL || `http://${process.env.HOSTNAME || 'localhost'}:${process.env.FRONTEND_PORT || 1}`;
     exports.io = new socket_io_1.Server(server, {
         cors: {
-            origin: "*", // In production restrict to frontend URL
+            origin: frontendUrl, // Restrict to frontend URL
             methods: ["GET", "POST", "PUT", "DELETE"],
         },
     });

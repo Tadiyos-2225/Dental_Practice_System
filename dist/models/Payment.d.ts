@@ -9,5 +9,8 @@ export declare class Payment {
     remainingBalance: number;
     method: string;
     bankName: string;
+    ftNumber: string;
+    companyName: string;
+    note: string;
     createdAt: Date;
 }

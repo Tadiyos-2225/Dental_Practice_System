@@ -292,8 +292,16 @@ class AppointmentController {
         }
         catch (error) {
             console.error("Error deleting appointment:", error);
+            let errorMessage = "Failed to delete appointment";
+            if (error.code === '23503') {
+                errorMessage = "Appointment cannot be deleted because it has associated records";
+            }
+            else if (error.message) {
+                errorMessage = `Failed to delete appointment: ${error.message}`;
+            }
             return res.status(500).json({
-                message: "Internal server error during deletion.",
+                message: errorMessage,
+                error: error.message || "Internal server error during deletion."
             });
         }
     }

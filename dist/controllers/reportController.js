@@ -49,6 +49,11 @@ class ReportController {
                 // Extract unique payment methods
                 const methods = Array.from(new Set((service.payments || []).map(p => p.method))).filter(Boolean);
                 const method = methods.length > 0 ? methods.join(", ") : "—";
+                // Extract bank names and ft numbers from payments
+                const bankNames = Array.from(new Set((service.payments || []).map(p => p.bankName).filter(Boolean)));
+                const ftNumbers = Array.from(new Set((service.payments || []).map(p => p.ftNumber).filter(Boolean)));
+                const companyNames = Array.from(new Set((service.payments || []).map(p => p.companyName).filter(Boolean)));
+                const notes = Array.from(new Set((service.payments || []).map(p => p.note).filter(Boolean)));
                 return {
                     id: service.id,
                     cardNumber: service.patient?.cardNumber || "N/A",
@@ -61,6 +66,10 @@ class ReportController {
                     amountPaid,
                     remainingBalance,
                     method,
+                    bankName: bankNames.length > 0 ? bankNames.join(", ") : null,
+                    ftNumber: ftNumbers.length > 0 ? ftNumbers.join(", ") : null,
+                    companyName: companyNames.length > 0 ? companyNames.join(", ") : null,
+                    note: notes.length > 0 ? notes.join(", ") : null,
                     paymentStatus: service.payment_status || "Unpaid",
                     createdAt: service.updatedAt,
                 };
@@ -106,6 +115,11 @@ class ReportController {
                 // Extract unique payment methods
                 const methods = Array.from(new Set((service.payments || []).map(p => p.method))).filter(Boolean);
                 const method = methods.length > 0 ? methods.join(", ") : "—";
+                // Extract bank names and ft numbers from payments
+                const bankNames = Array.from(new Set((service.payments || []).map(p => p.bankName).filter(Boolean)));
+                const ftNumbers = Array.from(new Set((service.payments || []).map(p => p.ftNumber).filter(Boolean)));
+                const companyNames = Array.from(new Set((service.payments || []).map(p => p.companyName).filter(Boolean)));
+                const notes = Array.from(new Set((service.payments || []).map(p => p.note).filter(Boolean)));
                 return {
                     id: service.id,
                     cardNumber: service.patient?.cardNumber || "N/A",
@@ -118,6 +132,10 @@ class ReportController {
                     amountPaid,
                     remainingBalance,
                     method,
+                    bankName: bankNames.length > 0 ? bankNames.join(", ") : null,
+                    ftNumber: ftNumbers.length > 0 ? ftNumbers.join(", ") : null,
+                    companyName: companyNames.length > 0 ? companyNames.join(", ") : null,
+                    note: notes.length > 0 ? notes.join(", ") : null,
                     paymentStatus: service.payment_status || "Unpaid",
                     createdAt: service.updatedAt,
                 };
@@ -157,6 +175,9 @@ class ReportController {
                 // Extract unique payment methods
                 const methods = Array.from(new Set((service.payments || []).map(p => p.method))).filter(Boolean);
                 const method = methods.length > 0 ? methods.join(", ") : "—";
+                // Extract bank names and ft numbers from payments
+                const bankNames = Array.from(new Set((service.payments || []).map(p => p.bankName).filter(Boolean)));
+                const ftNumbers = Array.from(new Set((service.payments || []).map(p => p.ftNumber).filter(Boolean)));
                 return {
                     cardNumber: service.patient?.cardNumber || "N/A",
                     patientName: service.patient
@@ -168,6 +189,8 @@ class ReportController {
                     amountPaid,
                     remainingBalance,
                     method,
+                    bankName: bankNames.length > 0 ? bankNames.join(", ") : null,
+                    ftNumber: ftNumbers.length > 0 ? ftNumbers.join(", ") : null,
                     paymentStatus: service.payment_status || "Unpaid",
                     createdAt: service.updatedAt,
                 };
@@ -258,6 +281,9 @@ class ReportController {
                     amountPaid: Number(p.amountPaid || 0),
                     method: p.method,
                     bankName: p.bankName || null,
+                    ftNumber: p.ftNumber || null,
+                    companyName: p.companyName || null,
+                    note: p.note || null,
                     createdAt: p.createdAt,
                 })),
                 meta: { startDate: start.toISOString(), endDate: end.toISOString() },

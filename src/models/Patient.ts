@@ -33,8 +33,8 @@ export class Patient {
   @Column()
   phoneNumber: string;
 
-  @Column({ unique: true, nullable: true })
-  cardNumber?: string;
+  @Column({ unique: true })
+  cardNumber: string;
 
   @Column({ nullable: true })
   email?: string;
@@ -84,7 +84,7 @@ export class Patient {
   @OneToMany(() => RequestedService, (requestedService) => requestedService.patient)
   services: RequestedService[];
 
-  @CreateDateColumn()
+  @Column({ type: "timestamp", default: () => "CURRENT_TIMESTAMP" })
   createdAt: Date;
 
   @UpdateDateColumn()

@@ -97,9 +97,21 @@ export class MedicalCertificateController {
 
             await certificateRepo.remove(certificate);
             return res.status(200).json({ message: "Certificate deleted successfully" });
-        } catch (error) {
+        } catch (error: any) {
             console.error("Delete certificate error:", error);
-            return res.status(500).json({ message: "Server error" });
+            
+            let errorMessage = "Server error";
+            
+            if (error.code === '23503') {
+                errorMessage = "Certificate cannot be deleted because it has associated records";
+            } else if (error.message) {
+                errorMessage = error.message;
+            }
+            
+            return res.status(500).json({ 
+                message: errorMessage, 
+                error: error.message 
+            });
         }
     }
 }

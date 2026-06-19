@@ -69,7 +69,7 @@ __decorate([
     __metadata("design:type", String)
 ], Patient.prototype, "phoneNumber", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ unique: true, nullable: true }),
+    (0, typeorm_1.Column)({ unique: true }),
     __metadata("design:type", String)
 ], Patient.prototype, "cardNumber", void 0);
 __decorate([
@@ -137,7 +137,7 @@ __decorate([
     __metadata("design:type", Array)
 ], Patient.prototype, "services", void 0);
 __decorate([
-    (0, typeorm_1.CreateDateColumn)(),
+    (0, typeorm_1.Column)({ type: "timestamp", default: () => "CURRENT_TIMESTAMP" }),
     __metadata("design:type", Date)
 ], Patient.prototype, "createdAt", void 0);
 __decorate([

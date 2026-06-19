@@ -173,7 +173,8 @@ const forgotPassword = async (req, res) => {
         await userRepo_1.userRepo.save(user);
         // In a real application, send this token via email (e.g. NodeMailer / SendGrid)
         // For this implementation plan, we simulate the email and return the token in dev mode
-        console.log(`Password reset link: http://localhost:3000/reset-password?token=${resetToken}`);
+        const frontendUrl = process.env.FRONTEND_URL || `http://${process.env.HOSTNAME || 'localhost'}:${process.env.FRONTEND_PORT || 1}`;
+        console.log(`Password reset link: ${frontendUrl}/reset-password?token=${resetToken}`);
         return res.status(200).json({
             message: "If that email exists, a reset link was sent."
         });

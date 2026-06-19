@@ -91,7 +91,17 @@ class MedicalCertificateController {
         }
         catch (error) {
             console.error("Delete certificate error:", error);
-            return res.status(500).json({ message: "Server error" });
+            let errorMessage = "Server error";
+            if (error.code === '23503') {
+                errorMessage = "Certificate cannot be deleted because it has associated records";
+            }
+            else if (error.message) {
+                errorMessage = error.message;
+            }
+            return res.status(500).json({
+                message: errorMessage,
+                error: error.message
+            });
         }
     }
 }

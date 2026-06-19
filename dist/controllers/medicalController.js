@@ -13,6 +13,7 @@ const Appointment_1 = require("../models/Appointment");
 const VitalSign_1 = require("../models/VitalSign");
 const TreatmentStep_1 = require("../models/TreatmentStep");
 const ProcedureCode_1 = require("../models/ProcedureCode");
+const crypto_1 = require("crypto");
 const medicalRepo = data_source_1.AppDataSource.getRepository(MedicalRecord_1.MedicalRecord);
 const patientRepo = data_source_1.AppDataSource.getRepository(Patient_1.Patient);
 const userRepo = data_source_1.AppDataSource.getRepository(User_1.User);
@@ -26,6 +27,84 @@ class MedicalController {
     static async createRecord(req, res) {
         try {
             const { patientId, doctorId, description, prescribedMedicine, dosage, serviceIds, discounts, urgency, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures, vitalSigns } = req.body;
+            const missingFields = [];
+            if (!patientId || String(patientId).trim() === "")
+                missingFields.push("patientId");
+            if (!doctorId || String(doctorId).trim() === "")
+                missingFields.push("doctorId");
+            if (!chiefComplaint || String(chiefComplaint).trim() === "")
+                missingFields.push("chiefComplaint");
+            if (missingFields.length > 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Missing required fields",
+                    missingFields,
+                });
+            }
+            const safeParse = (value, fallback = null) => {
+                if (value === undefined || value === null || value === "")
+                    return fallback;
+                if (typeof value === "string") {
+                    try {
+                        return JSON.parse(value);
+                    }
+                    catch {
+                        return fallback;
+                    }
+                }
+                return value;
+            };
+            const parseDecimal = (value) => {
+                if (value === undefined || value === null)
+                    return null;
+                const trimmed = String(value).trim();
+                if (!trimmed)
+                    return null;
+                const numeric = Number(trimmed);
+                return Number.isNaN(numeric) ? null : numeric;
+            };
+            const parseBloodPressure = (value) => {
+                if (value === undefined || value === null)
+                    return null;
+                const match = String(value).trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+                if (!match)
+                    return null;
+                return {
+                    bp_systolic: Number(match[1]),
+                    bp_diastolic: Number(match[2]),
+                };
+            };
+            const buildVitalPayload = (vitals) => {
+                if (!vitals || typeof vitals !== "object")
+                    return null;
+                const payload = {};
+                const bloodPressure = parseBloodPressure(vitals.bp);
+                if (bloodPressure) {
+                    payload.bp_systolic = bloodPressure.bp_systolic;
+                    payload.bp_diastolic = bloodPressure.bp_diastolic;
+                }
+                const mappings = [
+                    ["pulse", "pulse"],
+                    ["temp", "temp"],
+                    ["rr", "rr"],
+                    ["spo2", "spo2"],
+                    ["weight", "weight"],
+                    ["height", "height"],
+                    ["bmi", "bmi"],
+                ];
+                for (const [sourceKey, targetKey] of mappings) {
+                    const numeric = parseDecimal(vitals[sourceKey]);
+                    if (numeric !== null) {
+                        payload[targetKey] = numeric;
+                    }
+                }
+                return Object.keys(payload).length > 0 ? payload : null;
+            };
+            const parsedDiscounts = safeParse(discounts, {}) || {};
+            const parsedTreatmentPlan = safeParse(treatmentPlan, []);
+            const parsedMedications = safeParse(medications, null);
+            const parsedToothData = safeParse(toothData, null);
+            const parsedProcedures = safeParse(procedures, []);
             const uploadedFiles = req.files;
             const filePaths = uploadedFiles?.map(file => ({
                 filename: file.originalname,
@@ -38,10 +117,15 @@ class MedicalController {
             if (!doctor)
                 return res.status(404).json({ success: false, message: "Doctor not found" });
             let requestedServices = [];
-            const parsedServiceIds = typeof serviceIds === 'string' ? JSON.parse(serviceIds) : serviceIds;
-            if (Array.isArray(parsedServiceIds) && parsedServiceIds.length > 0) {
-                const originalServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(parsedServiceIds) });
-                const parsedDiscounts = typeof discounts === 'string' ? JSON.parse(discounts) : (discounts || {});
+            const parsedServiceIds = safeParse(serviceIds, []);
+            const cleanedServiceIds = Array.isArray(parsedServiceIds)
+                ? parsedServiceIds
+                    .filter((id) => id !== '' && id !== null && id !== undefined && String(id).trim() !== '')
+                    .map((id) => Number(id))
+                    .filter((n) => !isNaN(n))
+                : [];
+            if (cleanedServiceIds.length > 0) {
+                const originalServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(cleanedServiceIds) });
                 requestedServices = originalServices.map(s => {
                     const serviceDiscount = Number(parsedDiscounts[s.id] || 0);
                     return requestedServiceRepo.create({
@@ -57,9 +141,12 @@ class MedicalController {
                 });
             }
             // Handle services from Treatment Plan
-            const parsedTreatmentPlan = typeof treatmentPlan === 'string' ? JSON.parse(treatmentPlan) : (treatmentPlan || []);
             if (Array.isArray(parsedTreatmentPlan) && parsedTreatmentPlan.length > 0) {
-                const plannedServiceIds = parsedTreatmentPlan.map((item) => item.serviceId).filter(Boolean);
+                const plannedServiceIds = parsedTreatmentPlan
+                    .map((item) => item.serviceId)
+                    .filter((id) => id !== '' && id !== null && id !== undefined && String(id).trim() !== '')
+                    .map((id) => Number(id))
+                    .filter((n) => !isNaN(n));
                 if (plannedServiceIds.length > 0) {
                     const plannedServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(plannedServiceIds) });
                     const plannedRequestedServices = plannedServices.map(s => {
@@ -85,6 +172,47 @@ class MedicalController {
                 }
                 return v ?? null;
             };
+            const resolveProcedureCode = async (name, cost) => {
+                const trimmedName = String(name || "").trim();
+                if (!trimmedName)
+                    return null;
+                let procCode = await procedureCodeRepo.findOneBy({ description: trimmedName });
+                if (!procCode) {
+                    procCode = await procedureCodeRepo.save(procedureCodeRepo.create({
+                        code: `CUSTOM-${(0, crypto_1.randomUUID)().slice(0, 8).toUpperCase()}`,
+                        description: trimmedName,
+                        defaultPrice: cost ?? undefined,
+                        category: "Custom",
+                    }));
+                }
+                if (!procCode?.id) {
+                    throw new Error(`Failed to resolve procedure code for "${trimmedName}"`);
+                }
+                return procCode;
+            };
+            const normalizedProcedures = Array.isArray(parsedProcedures)
+                ? parsedProcedures
+                    .filter((procedure) => procedure?.name)
+                    .map((procedure) => ({
+                    name: String(procedure.name).trim(),
+                    notes: normalize(procedure.notes),
+                    cost: parseDecimal(procedure.cost) ?? undefined,
+                    date: procedure.date ? new Date(procedure.date) : new Date(),
+                }))
+                : undefined;
+            const parsedVitals = safeParse(vitalSigns, null);
+            const sanitizedVitals = buildVitalPayload(parsedVitals);
+            // Format vital signs for the JSON field (friendly format for frontend)
+            const formattedVitals = parsedVitals && typeof parsedVitals === 'object' ? {
+                bp: parsedVitals.bp,
+                pulse: parsedVitals.pulse,
+                temp: parsedVitals.temp,
+                rr: parsedVitals.rr,
+                spo2: parsedVitals.spo2,
+                weight: parsedVitals.weight,
+                height: parsedVitals.height,
+                bmi: parsedVitals.bmi
+            } : undefined;
             const record = medicalRepo.create({
                 patient,
                 doctor,
@@ -96,37 +224,38 @@ class MedicalController {
                 pastDentalHistory: normalize(pastDentalHistory),
                 extraOralExamination: normalize(extraOralExamination),
                 intraOralExamination: normalize(intraOralExamination),
-                prescribedMedicine,
-                dosage,
-                medications: typeof medications === 'string' ? JSON.parse(medications) : medications,
+                prescribedMedicine: normalize(prescribedMedicine),
+                dosage: normalize(dosage),
+                medications: parsedMedications,
+                procedures: normalizedProcedures,
                 treatmentPlan: parsedTreatmentPlan,
-                toothData: typeof toothData === 'string' ? JSON.parse(toothData) : toothData,
-                documents: filePaths
+                toothData: parsedToothData,
+                documents: filePaths,
+                vitalSigns: formattedVitals
             });
             const savedRecord = await medicalRepo.save(record);
             // ✅ Save Structured Vital Signs
-            const parsedVitals = typeof vitalSigns === 'string' ? JSON.parse(vitalSigns) : vitalSigns;
-            if (parsedVitals) {
+            if (sanitizedVitals) {
                 const vital = vitalRepo.create({
-                    ...parsedVitals,
+                    ...sanitizedVitals,
                     medicalRecord: savedRecord,
                     patient: patient
                 });
                 await vitalRepo.save(vital);
             }
             // ✅ Save Structured Treatment Steps (from procedures)
-            const procList = typeof procedures === 'string' ? JSON.parse(procedures) : (procedures || []);
+            const procList = normalizedProcedures || [];
             if (Array.isArray(procList) && procList.length > 0) {
                 for (const p of procList) {
                     if (!p?.name)
                         continue;
-                    const procCode = await procedureCodeRepo.findOneBy({ description: p.name });
+                    const procCode = await resolveProcedureCode(String(p.name), parseDecimal(p.cost));
                     const step = treatmentStepRepo.create({
-                        procedure: procCode || { description: p.name },
-                        notes: p.notes,
+                        procedure: procCode ? procCode : undefined,
+                        notes: normalize(p.notes),
                         cost: Number(p.cost || 0),
                         status: "Completed",
-                        completedAt: new Date(),
+                        completedAt: p.date ? new Date(p.date) : new Date(),
                         medicalRecord: savedRecord
                     });
                     await treatmentStepRepo.save(step);
@@ -272,11 +401,11 @@ class MedicalController {
     // ✅ Update a record
     static async updateRecord(req, res) {
         const { recordId } = req.params;
-        const { description, prescribedMedicine, dosage, serviceIds, discounts, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures } = req.body;
+        const { description, prescribedMedicine, dosage, serviceIds, discounts, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures, vitalSigns } = req.body;
         try {
             const record = await medicalRepo.findOne({
                 where: { id: recordId },
-                relations: ["services", "patient", "services.baseService"],
+                relations: ["services", "patient", "services.baseService", "vitals"],
             });
             if (!record)
                 return res.status(404).json({ message: "Record not found" });
@@ -286,6 +415,65 @@ class MedicalController {
                     return trimmed.length ? trimmed : null;
                 }
                 return v ?? null;
+            };
+            const safeParse = (value, fallback = null) => {
+                if (value === undefined || value === null || value === "")
+                    return fallback;
+                if (typeof value === "string") {
+                    try {
+                        return JSON.parse(value);
+                    }
+                    catch {
+                        return fallback;
+                    }
+                }
+                return value;
+            };
+            const parseDecimal = (value) => {
+                if (value === undefined || value === null)
+                    return null;
+                const trimmed = String(value).trim();
+                if (!trimmed)
+                    return null;
+                const numeric = Number(trimmed);
+                return Number.isNaN(numeric) ? null : numeric;
+            };
+            const parseBloodPressure = (value) => {
+                if (value === undefined || value === null)
+                    return null;
+                const match = String(value).trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+                if (!match)
+                    return null;
+                return {
+                    bp_systolic: Number(match[1]),
+                    bp_diastolic: Number(match[2]),
+                };
+            };
+            const buildVitalPayload = (vitals) => {
+                if (!vitals || typeof vitals !== "object")
+                    return null;
+                const payload = {};
+                const bloodPressure = parseBloodPressure(vitals.bp);
+                if (bloodPressure) {
+                    payload.bp_systolic = bloodPressure.bp_systolic;
+                    payload.bp_diastolic = bloodPressure.bp_diastolic;
+                }
+                const mappings = [
+                    ["pulse", "pulse"],
+                    ["temp", "temp"],
+                    ["rr", "rr"],
+                    ["spo2", "spo2"],
+                    ["weight", "weight"],
+                    ["height", "height"],
+                    ["bmi", "bmi"],
+                ];
+                for (const [sourceKey, targetKey] of mappings) {
+                    const numeric = parseDecimal(vitals[sourceKey]);
+                    if (numeric !== null) {
+                        payload[targetKey] = numeric;
+                    }
+                }
+                return Object.keys(payload).length > 0 ? payload : null;
             };
             if (description !== undefined)
                 record.description = normalize(description);
@@ -309,6 +497,35 @@ class MedicalController {
                 record.medications = typeof medications === 'string' ? JSON.parse(medications) : medications;
             if (procedures !== undefined)
                 record.procedures = typeof procedures === 'string' ? JSON.parse(procedures) : procedures;
+            // Handle Vital Signs
+            if (vitalSigns !== undefined) {
+                const parsedVitals = safeParse(vitalSigns, null);
+                // Update JSON field
+                record.vitalSigns = parsedVitals && typeof parsedVitals === 'object' ? {
+                    bp: parsedVitals.bp,
+                    pulse: parsedVitals.pulse,
+                    temp: parsedVitals.temp,
+                    rr: parsedVitals.rr,
+                    spo2: parsedVitals.spo2,
+                    weight: parsedVitals.weight,
+                    height: parsedVitals.height,
+                    bmi: parsedVitals.bmi
+                } : undefined;
+                // Update or create VitalSign entity
+                const sanitizedVitals = buildVitalPayload(parsedVitals);
+                if (sanitizedVitals && record.patient) {
+                    // Remove old vitals first
+                    if (record.vitals && record.vitals.length > 0) {
+                        await vitalRepo.remove(record.vitals);
+                    }
+                    const vital = vitalRepo.create({
+                        ...sanitizedVitals,
+                        medicalRecord: record,
+                        patient: record.patient
+                    });
+                    await vitalRepo.save(vital);
+                }
+            }
             if (treatmentPlan !== undefined) {
                 const parsedTreatmentPlan = typeof treatmentPlan === 'string' ? JSON.parse(treatmentPlan) : treatmentPlan;
                 // Identify new planned services that aren't already requested for this record
@@ -386,8 +603,14 @@ class MedicalController {
             }
             if (serviceIds) {
                 const parsedServiceIds = typeof serviceIds === 'string' ? JSON.parse(serviceIds) : serviceIds;
+                const cleanedServiceIds = Array.isArray(parsedServiceIds)
+                    ? parsedServiceIds
+                        .filter((id) => id !== '' && id !== null && id !== undefined && String(id).trim() !== '')
+                        .map((id) => Number(id))
+                        .filter((n) => !isNaN(n))
+                    : [];
                 const parsedDiscounts = typeof discounts === 'string' ? JSON.parse(discounts) : (discounts || {});
-                const originalServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(parsedServiceIds) });
+                const originalServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(cleanedServiceIds) });
                 const requestedServices = originalServices.map(s => {
                     const serviceDiscount = Number(parsedDiscounts[s.id] || 0);
                     return requestedServiceRepo.create({
@@ -444,9 +667,12 @@ class MedicalController {
             const updatedRecord = await medicalRepo.save(record);
             if (serviceIds) {
                 const parsedServiceIds = typeof serviceIds === 'string' ? JSON.parse(serviceIds) : serviceIds;
+                const cleanedServiceIds = Array.isArray(parsedServiceIds)
+                    ? parsedServiceIds.map((id) => Number(id)).filter((n) => !isNaN(n))
+                    : [];
                 // Only create LabResult entries for Lab-type services
                 const labRequests = updatedRecord.services?.filter(s => s.status === "Pending" &&
-                    parsedServiceIds.includes(s.baseService.id) &&
+                    cleanedServiceIds.includes(s.baseService.id) &&
                     s.baseService.serviceType === "Lab").map(rs => labResultRepo.create({
                     medicalRecord: updatedRecord,
                     patient: record.patient,
@@ -477,7 +703,17 @@ class MedicalController {
         }
         catch (error) {
             console.error("Error deleting record:", error);
-            return res.status(500).json({ message: "Failed to delete record", error: error.message });
+            let errorMessage = "Failed to delete medical record";
+            if (error.code === '23503') {
+                errorMessage = "Medical record cannot be deleted because it has associated records (requested services, lab results, etc.)";
+            }
+            else if (error.message) {
+                errorMessage = `Failed to delete medical record: ${error.message}`;
+            }
+            return res.status(500).json({
+                message: errorMessage,
+                error: error.message || "Failed to delete record"
+            });
         }
     }
     // ✅ Get all records for a patient

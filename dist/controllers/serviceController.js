@@ -60,12 +60,25 @@ class ServiceController {
     }
     async delete(req, res) {
         try {
-            await serviceRepo.delete(Number(req.params.id));
+            const result = await serviceRepo.delete(Number(req.params.id));
+            if (result.affected === 0) {
+                return res.status(404).json({ message: "Service not found" });
+            }
             return res.json({ message: "Service deleted successfully" });
         }
         catch (error) {
             console.error("Error deleting service:", error);
-            return res.status(500).json({ message: "Error deleting service" });
+            let errorMessage = "Failed to delete service";
+            if (error.code === '23503') {
+                errorMessage = "Service cannot be deleted because it is being used by existing records (appointments, requested services, etc.)";
+            }
+            else if (error.message) {
+                errorMessage = `Failed to delete service: ${error.message}`;
+            }
+            return res.status(500).json({
+                message: errorMessage,
+                error: error.message || "Error deleting service"
+            });
         }
     }
     static async request(req, res) {

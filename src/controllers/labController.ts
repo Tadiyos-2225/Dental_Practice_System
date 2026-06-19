@@ -307,8 +307,21 @@ export class LabController {
       await labResultRepo.remove(lab);
 
       return res.json({ message: "Lab result deleted" });
-    } catch (error) {
-      return res.status(500).json({ message: "Failed to delete lab result" });
+    } catch (error: any) {
+      console.error("Error deleting lab result:", error);
+      
+      let errorMessage = "Failed to delete lab result";
+      
+      if (error.code === '23503') {
+        errorMessage = "Lab result cannot be deleted because it has associated records";
+      } else if (error.message) {
+        errorMessage = `Failed to delete lab result: ${error.message}`;
+      }
+      
+      return res.status(500).json({ 
+        message: errorMessage,
+        error: error.message || "Failed to delete lab result"
+      });
     }
   }
 
