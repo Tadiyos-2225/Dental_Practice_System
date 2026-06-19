@@ -2,7 +2,7 @@
 
 import PatientForm from "@/components/patientForm";
 import { BASE_API_URL, authFetch } from "@/lib/api";
-import { notFound, useParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -58,7 +58,16 @@ export default function EditPatientPage() {
     );
   }
 
-  if (!patient) return notFound();
+  if (!patient) {
+    return (
+      <div className="flex items-center justify-center min-h-screen px-6">
+        <div className="text-center rounded-3xl border border-slate-200 bg-white p-10 shadow-lg">
+          <h2 className="text-2xl font-bold text-gray-900">Patient not found</h2>
+          <p className="mt-3 text-sm text-gray-500">The requested patient record could not be loaded. Please return to the patients list and try again.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <section className="p-6">

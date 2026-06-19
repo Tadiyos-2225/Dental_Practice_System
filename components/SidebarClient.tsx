@@ -75,7 +75,7 @@ export default function SidebarClient({
     { name: "Case Review", href: "/case-review", icon: <MessageSquareIcon size={20} />, roles: ["Admin", "Super_admin", "Doctor", "Lab Technician"] },
     { name: "Lab", href: "/lab", icon: <FlaskConical size={20} />, roles: ["Admin", "Super_admin", "Lab Technician"] },
     { name: "Payments", href: "/payments", icon: <FileText size={20} />, roles: ["Admin", "Super_admin", "Cashier"] },
-    { name: "Reports", href: "/reports", icon: <FileText size={20} />, roles: ["Admin", "Super_admin", "Doctor", "Cashier"] },
+    { name: "Reports", href: "/reports", icon: <FileText size={20} />, roles: ["Admin", "Super_admin", "Cashier"] },
     { name: "User Management", href: "/users", icon: <Users size={20} />, roles: ["Admin", "Super_admin"] },
 
   ];

@@ -25,6 +25,7 @@ interface CaseReview {
         lastName: string;
         gender: string;
         cardNumber: string;
+        phoneNumber?: string;
     };
     sharedBy: {
         username: string;
@@ -92,6 +93,8 @@ export default function CaseReviewBoard() {
 
     const filteredCases = cases.filter(c =>
         `${c.patient.firstName} ${c.patient.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (c.patient.cardNumber && String(c.patient.cardNumber).toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (c.patient.phoneNumber && String(c.patient.phoneNumber).toLowerCase().includes(searchTerm.toLowerCase())) ||
         c.reason.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
@@ -112,7 +115,7 @@ export default function CaseReviewBoard() {
                         <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                         <input
                             type="text"
-                            placeholder="Filter cases..."
+                            placeholder="Filter cases by name, card, phone, or reason..."
                             className="pl-10 pr-4 py-2.5 bg-white border border-gray-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 transition-all w-72 shadow-sm"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}

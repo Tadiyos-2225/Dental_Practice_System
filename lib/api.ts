@@ -1,5 +1,6 @@
 // src/lib/api.ts
 import axios from "axios";
+import { Console } from "console";
 
 // ---------------------
 // ⚙️ Configuration
@@ -7,7 +8,7 @@ import axios from "axios";
 
 // Define the base URL used by both fetch (in Server Components) and Axios (in Client Components)
 export const BASE_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:9000";
-
+console.log("🔧 API Base URL:", BASE_API_URL);
 // ---------------------
 // 📦 Axios Instance for Client Components
 // ---------------------

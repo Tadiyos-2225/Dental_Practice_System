@@ -75,11 +75,41 @@ export default function ReceiptModal({ patient, service, payment, onClose }: Rec
       doc.text('Balance Remaining:', pageWidth - 60, 137);
       doc.text(`${Number(payment.remainingBalance).toLocaleString()} ETB`, pageWidth - 20, 137, { align: 'right' });
 
+      // Payment Details
+      let yPos = 145;
+      doc.setFont('helvetica', 'bold');
+      doc.text('Payment Details:', 15, yPos);
+      yPos += 7;
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Method: ${payment.method}`, 15, yPos);
+      yPos += 6;
+      if (payment.bankName) {
+        doc.text(`Bank: ${payment.bankName}`, 15, yPos);
+        yPos += 6;
+      }
+      if (payment.ftNumber) {
+        doc.text(`FT Number: ${payment.ftNumber}`, 15, yPos);
+        yPos += 6;
+      }
+      if (payment.companyName) {
+        doc.text(`Company: ${payment.companyName}`, 15, yPos);
+        yPos += 6;
+      }
+      if (payment.note) {
+        const noteLines = doc.splitTextToSize(payment.note, pageWidth - 30);
+        doc.text(`Note: ${noteLines[0]}`, 15, yPos);
+        for (let i = 1; i < noteLines.length; i++) {
+          yPos += 6;
+          doc.text(`      ${noteLines[i]}`, 15, yPos);
+        }
+        yPos += 6;
+      }
+
       // Footer
       doc.setFontSize(9);
       doc.setTextColor(150);
-      doc.text('Thank you for choosing our dental practice for your care.', pageWidth / 2, pageWidth + 20, { align: 'center' });
-      doc.text('Maintain your beautiful smile!', pageWidth / 2, pageWidth + 27, { align: 'center' });
+      doc.text('Thank you for choosing our dental practice for your care.', pageWidth / 2, yPos + 15, { align: 'center' });
+      doc.text('Maintain your beautiful smile!', pageWidth / 2, yPos + 22, { align: 'center' });
 
       doc.save(`Receipt_${patient.lastName}_${payment.id.substring(0, 5)}.pdf`);
       toast.success('Receipt generated successfully');
@@ -117,6 +147,34 @@ export default function ReceiptModal({ patient, service, payment, onClose }: Rec
             <span className="text-gray-400 text-sm font-medium">Service</span>
             <span className="text-gray-800 font-bold">{service?.name || service?.testName || 'N/A'}</span>
           </div>
+          <div className="flex justify-between">
+            <span className="text-gray-400 text-sm font-medium">Method</span>
+            <span className="text-gray-800 font-bold">{payment.method}</span>
+          </div>
+          {payment.bankName && (
+            <div className="flex justify-between">
+              <span className="text-gray-400 text-sm font-medium">Bank</span>
+              <span className="text-gray-800 font-bold">{payment.bankName}</span>
+            </div>
+          )}
+          {payment.ftNumber && (
+            <div className="flex justify-between">
+              <span className="text-gray-400 text-sm font-medium">FT Number</span>
+              <span className="text-gray-800 font-bold">{payment.ftNumber}</span>
+            </div>
+          )}
+          {payment.companyName && (
+            <div className="flex justify-between">
+              <span className="text-gray-400 text-sm font-medium">Company</span>
+              <span className="text-gray-800 font-bold">{payment.companyName}</span>
+            </div>
+          )}
+          {payment.note && (
+            <div className="flex justify-between">
+              <span className="text-gray-400 text-sm font-medium">Note</span>
+              <span className="text-gray-800 font-bold">{payment.note}</span>
+            </div>
+          )}
           <div className="flex justify-between">
             <span className="text-gray-400 text-sm font-medium">Amount Paid</span>
             <span className="text-brand-blue font-black text-lg">{Number(payment.amountPaid).toLocaleString()} ETB</span>

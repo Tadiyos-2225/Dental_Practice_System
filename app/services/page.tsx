@@ -119,7 +119,7 @@ export default function ServicesPage() {
                 await api.delete(`/services/${id}`);
                 toast.success("Service deleted!");
                 fetchServices();
-              } catch { toast.error("Failed to delete service"); }
+              } catch (error: any) { toast.error(error.response?.data?.message || error.message || "Failed to delete service"); }
             }}
             className="px-3 py-1.5 text-xs font-bold bg-brand-red text-white rounded-lg hover:bg-opacity-90 transition-all"
           >Delete</button>

@@ -109,9 +109,13 @@ export default function NewRecordPage() {
       if (medications.filter(m => m.drug).length)
         fd.append("medications", JSON.stringify(medications.filter(m => m.drug)));
 
-      if (selectedServices.length) {
-        fd.append("serviceIds", JSON.stringify(selectedServices));
-        fd.append("discounts",  JSON.stringify(discounts));
+      const cleanedServiceIds = selectedServices
+        .map((id) => Number(id))
+        .filter((n) => !Number.isNaN(n));
+
+      if (cleanedServiceIds.length) {
+        fd.append("serviceIds", JSON.stringify(cleanedServiceIds));
+        fd.append("discounts", JSON.stringify(discounts));
       }
 
       files.forEach(f => fd.append("files", f));

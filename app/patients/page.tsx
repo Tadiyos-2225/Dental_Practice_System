@@ -22,6 +22,7 @@ interface Patient {
   } | null;
   status?: string | null;
   serviceEndDate?: string | null;
+  totalUnpaidBalance?: number;
 }
 
 interface User {
@@ -46,6 +47,8 @@ export default function PatientsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [isUploading, setIsUploading] = useState(false);
+  const [showInvalidRecords, setShowInvalidRecords] = useState(false);
+  const [invalidRecords, setInvalidRecords] = useState<any[]>([]);
 
   const BASE_URL = `${BASE_API_URL}/patients`;
 
@@ -123,18 +126,18 @@ export default function PatientsPage() {
               Cancel
             </button>
             <button
-              className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
-              onClick={async () => {
-                toast.dismiss(t.id);
-                try {
-                  await api.delete(`${BASE_URL}/${id}`);
-                  setPatients((prev) => prev.filter((p) => p.id !== id));
-                  toast.success("🗑️ Patient deleted successfully!");
-                } catch (error: any) {
-                  toast.error(error.response?.data?.message || "Failed to delete patient");
-                }
-              }}
-            >
+                className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
+                onClick={async () => {
+                  toast.dismiss(t.id);
+                  try {
+                    await api.delete(`${BASE_URL}/${id}`);
+                    setPatients((prev) => prev.filter((p) => p.id !== id));
+                    toast.success("🗑️ Patient deleted successfully!");
+                  } catch (error: any) {
+                    toast.error(error.response?.data?.message || error.message || "Failed to delete patient");
+                  }
+                }}
+              >
               Delete
             </button>
           </div>
@@ -164,12 +167,19 @@ export default function PatientsPage() {
     const loadingToast = toast.loading("Uploading patients...");
 
     try {
-      await api.post(`${BASE_URL}/bulk-upload`, formData, {
+      const response = await api.post(`${BASE_URL}/bulk-upload`, formData, {
         headers: {
           "Content-Type": "multipart/form-data",
         },
       });
-      toast.success("🎉 Bulk upload successful!", { id: loadingToast });
+
+      toast.success(response.data.message, { id: loadingToast });
+
+      if (response.data.invalidRecords && response.data.invalidRecords.length > 0) {
+        setInvalidRecords(response.data.invalidRecords);
+        setShowInvalidRecords(true);
+      }
+
       fetchPatients();
     } catch (error: any) {
       let errorMessage = "Bulk upload failed.";
@@ -195,6 +205,11 @@ export default function PatientsPage() {
   };
 
   const downloadTemplate = () => {
+    // Calculate a past date as an example
+    const exampleDate = new Date();
+    exampleDate.setDate(exampleDate.getDate() - 30);
+    const formattedExampleDate = exampleDate.toISOString().split('T')[0]; // YYYY-MM-DD
+
     const templateData = [
       {
         "First Name": "John",
@@ -206,6 +221,7 @@ export default function PatientsPage() {
         "City": "Addis Ababa",
         "Subcity": "Bole",
         "HouseNumber": "123",
+        "Created Date": formattedExampleDate,
       },
       {
         "First Name": "Jane",
@@ -217,6 +233,7 @@ export default function PatientsPage() {
         "City": "Addis Ababa",
         "Subcity": "Kirkos",
         "HouseNumber": "456",
+        "Created Date": "", // Optional - leave empty to use current date
       }
     ];
 
@@ -225,6 +242,30 @@ export default function PatientsPage() {
     XLSX.utils.book_append_sheet(workbook, worksheet, "Patient Template");
     XLSX.writeFile(workbook, "Patient_Bulk_Upload_Template.xlsx");
     toast.success("📥 Template downloaded!");
+  };
+
+  const downloadInvalidRecords = () => {
+    // Format invalid records for Excel
+    const excelData = invalidRecords.map((record: any) => ({
+      "Row": record.row,
+      "First Name": record.data["First Name"] || record.data["FirstName"] || "",
+      "Last Name": record.data["Last Name"] || record.data["LastName"] || "",
+      "Phone": record.data["Phone"] || record.data["PhoneNumber"] || "",
+      "Gender": record.data["Gender"] || "",
+      "Age": record.data["Age"] || "",
+      "CardNumber": record.data["CardNumber"] || record.data["Card"] || "",
+      "City": record.data["City"] || "",
+      "Subcity": record.data["Subcity"] || "",
+      "HouseNumber": record.data["HouseNumber"] || "",
+      "Created Date": record.data["Created Date"] || record.data["CreatedDate"] || "",
+      "Errors": record.errors.join("; "),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Invalid Records");
+    XLSX.writeFile(workbook, "Invalid_Records.xlsx");
+    toast.success("📥 Invalid records downloaded!");
   };
 
   return (
@@ -360,7 +401,13 @@ export default function PatientsPage() {
                         </span>
                         {patient.status === 'Active' && patient.serviceEndDate && (
                           (() => {
-                            const daysLeft = Math.ceil((new Date(patient.serviceEndDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
+                            // Calculate days left using UTC dates to avoid timezone issues
+                            const today = new Date();
+                            const todayUTC = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+                            const serviceEnd = new Date(patient.serviceEndDate);
+                            const serviceEndUTC = new Date(Date.UTC(serviceEnd.getFullYear(), serviceEnd.getMonth(), serviceEnd.getDate()));
+                            const daysLeft = Math.ceil((serviceEndUTC.getTime() - todayUTC.getTime()) / (1000 * 60 * 60 * 24));
+                            
                             if (daysLeft <= 3 && daysLeft >= 0) {
                               return (
                                 <span className="text-[9px] font-black text-brand-red animate-pulse flex items-center gap-1 justify-center">
@@ -374,7 +421,11 @@ export default function PatientsPage() {
                       </div>
                     </td>
                     <td className="p-4 text-gray-500 text-xs">
-                      {patient.createdAt ? new Date(patient.createdAt).toLocaleDateString() : "—"}
+                      {patient.createdAt ? (() => {
+                        const date = new Date(patient.createdAt);
+                        // Get the date parts in UTC to avoid timezone shift
+                        return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+                      })() : "—"}
                     </td>
                     <td className="p-4 whitespace-nowrap">
                       <div className="flex items-center justify-center gap-3">
@@ -431,6 +482,74 @@ export default function PatientsPage() {
             onPageSizeChange={setPageSize}
           />
         </>
+      )}
+
+      {/* Invalid Records Modal */}
+      {showInvalidRecords && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[80vh] overflow-hidden">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <h2 className="text-xl font-bold text-gray-900">Invalid Records ({invalidRecords.length})</h2>
+              <button
+                onClick={() => {
+                  setShowInvalidRecords(false);
+                  setInvalidRecords([]);
+                }}
+                className="text-gray-400 hover:text-gray-600 transition-colors"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto max-h-[calc(80vh-140px)]">
+              <div className="grid gap-4">
+                {invalidRecords.map((record, index) => (
+                  <div key={index} className="border border-red-200 bg-red-50 rounded-xl p-4">
+                    <div className="flex items-start justify-between mb-3">
+                      <span className="bg-red-600 text-white px-3 py-1 rounded-full text-xs font-bold">
+                        Row {record.row}
+                      </span>
+                    </div>
+                    <div className="mb-3">
+                      <h4 className="text-sm font-bold text-gray-700 mb-2">Record Data:</h4>
+                      <pre className="text-xs bg-white p-2 rounded border border-gray-200 overflow-x-auto">
+                        {JSON.stringify(record.data, null, 2)}
+                      </pre>
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-red-700 mb-2">Errors:</h4>
+                      <ul className="space-y-1">
+                        {record.errors.map((error: string, i: number) => (
+                          <li key={i} className="text-sm text-red-600 flex items-start gap-2">
+                            <span className="mt-1">•</span>
+                            {error}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="p-6 border-t border-gray-200 flex gap-3 justify-end">
+              <button
+                onClick={downloadInvalidRecords}
+                className="bg-blue hover:bg-opacity-90 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-all shadow-sm active:scale-95 flex items-center gap-2"
+              >
+                <Download size={18} />
+                Download Invalid Records
+              </button>
+              <button
+                onClick={() => {
+                  setShowInvalidRecords(false);
+                  setInvalidRecords([]);
+                }}
+                className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-6 py-2.5 rounded-xl text-sm font-bold transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

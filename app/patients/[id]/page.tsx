@@ -4,16 +4,14 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BASE_API_URL, authFetch } from "@/lib/api";
 import { toast } from "react-hot-toast";
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
 
 import {
   Download, Printer, FileText, AlertCircle, Loader2, ChevronLeft,
   Activity, ClipboardList, History, CreditCard, User, Scale, ExternalLink,
-  Edit, Calendar, Plus, ChevronDown, ChevronUp, Phone, Mail, MapPin,
-  Heart, Pill, Thermometer, Wind, Eye, CheckCircle2, XCircle,
+  Edit, Calendar, ChevronDown, ChevronUp, Phone, Mail, MapPin,
+  Pill, CheckCircle2, XCircle,
   Banknote, BadgeCheck, Image as ImageIcon, Stethoscope,
-  Clock, FlaskConical, ArrowRight, RefreshCw, FilePlus, UserCog,
+  Clock, FlaskConical, UserCog,
 } from "lucide-react";
 import Odontogram from "@/components/DentalCharting/Odontogram";
 
@@ -43,9 +41,17 @@ interface Procedure { name: string; cost?: number; notes?: string; }
 interface TreatmentPlanItem { plannedProcedure: string; estimatedCost?: number; priority?: "Low" | "Medium" | "High"; }
 interface Attachment { filename: string; url: string; }
 interface RequestedService {
-  id: number; payment_status: string; status: string;
-  paid_balance: number; due_balance: number; discount: number;
+  id: number;
+  payment_status: string;
+  status: string;
+  paid_balance: number;
+  due_balance: number;
+  discount: number;
   baseService?: { name?: string; price?: number };
+  urgency?: string;
+  testName?: string;
+  labResults?: any;
+  createdAt?: string;
 }
 interface MedicalRecord {
   id: string;
@@ -90,6 +96,8 @@ interface Payment {
 interface Appointment {
   id: number; appointmentDate: string; status: string;
   checkInStatus: string; createdAt: string;
+  service?: { id: number; name: string; };
+  duration?: number;
 }
 interface PatientIntake {
   preferredName?: string; maritalStatus?: string; reasonForVisit?: string;
@@ -126,6 +134,7 @@ interface Patient {
   assignedDoctor?: { id?: string; username?: string };
   payments?: Payment[];
   appointments?: Appointment[];
+  services?: RequestedService[];
 }
 
 /* ================================================================== */
@@ -142,7 +151,7 @@ const num = (v: any) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
 
 const fullUrl = (url: string) => {
   if (url.startsWith("http")) return url;
-  return `${BASE_API_URL.replace("/api", "")}${url}`;
+  return `${BASE_API_URL?.replace("/api", "")}${url}`;
 };
 
 const isImage = (filename: string) =>
@@ -189,8 +198,6 @@ export default function PatientViewPage() {
   const [intake, setIntake] = useState<PatientIntake | null>(null);
   const [labResults, setLabResults] = useState<LabResult[]>([]);
   const [loading, setLoading] = useState(true);
-  const [renewLoading, setRenewLoading] = useState(false);
-  const [showIntake, setShowIntake] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
 
   // Reassign & Waiting Room state
@@ -236,55 +243,7 @@ export default function PatientViewPage() {
     go();
   }, [patientId]);
 
-  /* ── Renew Service ── */
-  const handleRenew = useCallback(() => {
-    toast((t) => (
-      <div className="flex flex-col gap-3">
-        <p className="font-bold text-gray-800">Renew Service?</p>
-        <p className="text-xs text-gray-500">Extend patient's service for 15 days?</p>
-        <div className="flex justify-end gap-2 mt-2">
-          <button
-            onClick={() => toast.dismiss(t.id)}
-            className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 transition-all"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={async () => {
-              toast.dismiss(t.id);
-              setRenewLoading(true);
-              try {
-                const res = await authFetch(`${BASE_API_URL}/patients/${patientId}/renew`, { method: "PUT" });
-                if (!res.ok) throw new Error("Renewal failed");
-                const data = await res.json();
-                setPatient(prev => prev ? { ...prev, serviceEndDate: data.patient?.serviceEndDate } : prev);
-                toast.success("Service renewed for 15 days");
-              } catch {
-                toast.error("Failed to renew patient service");
-              } finally {
-                setRenewLoading(false);
-              }
-            }}
-            className="px-4 py-1.5 bg-gray-900 text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-lg shadow-black/10 hover:bg-black transition-all"
-          >
-            Confirm
-          </button>
-        </div>
-      </div>
-    ), { duration: 6000 });
-  }, [patientId]);
-
   const handlePrint = useCallback(() => window.print(), []);
-
-  const exportPDF = useCallback(async () => {
-    if (!pageRef.current) return;
-    const canvas = await html2canvas(pageRef.current, { scale: 2, useCORS: true });
-    const img = canvas.toDataURL("image/png");
-    const pdf = new jsPDF("p", "mm", "a4");
-    const w = pdf.internal.pageSize.getWidth();
-    pdf.addImage(img, "PNG", 0, 0, w, (canvas.height * w) / canvas.width);
-    pdf.save(`Patient_${patient?.cardNumber || patient?.id}.pdf`);
-  }, [patient]);
 
   /* ── Reassign Doctor ── */
   const fetchDoctors = useCallback(async () => {
@@ -379,7 +338,8 @@ export default function PatientViewPage() {
   const activeDental = Object.keys(DENTAL_LABELS).filter(k => (intake as any)?.[k]);
   const totalPaid = patient.payments?.reduce((s, p) => s + num(p.amountPaid), 0) || 0;
   const totalCost = patient.payments?.reduce((s, p) => s + num(p.serviceCost), 0) || 0;
-  const balance = totalCost - totalPaid;
+  const balance = patient.payments?.reduce((s, p) => s + num(p.remainingBalance), 0) || 0;
+  const totalUnpaidBalance = balance;
 
   return (
     <div className="min-h-screen pb-16" style={{ backgroundColor: C.bg }}>
@@ -447,13 +407,13 @@ export default function PatientViewPage() {
       </div>
 
       {/* ── MAIN CONTENT ───────────────────────────────────────── */}
-      <div ref={pageRef} className="max-w-[1600px] mx-auto px-6 py-8 space-y-6">
+      <div ref={pageRef} className="w-full px-6 py-8 space-y-6">
 
         {/* ── PROFILE SUMMARY (always visible) ── */}
         <div className="bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden">
           <SectionHeader icon={<User size={16} />} title="Patient Profile" color={C.primary} />
           <div className="p-8 space-y-6">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-6">
               <InfoItem label="Card ID" value={patient.cardNumber} />
               <InfoItem label="Age" value={patient.age ? `${patient.age} yrs` : undefined} />
               <InfoItem label="Gender" value={patient.gender} />
@@ -548,6 +508,9 @@ export default function PatientViewPage() {
                               <div className="bg-slate-50/80 rounded-2xl px-5 py-4 flex items-center justify-between gap-4">
                                 <div>
                                   <p className="text-sm font-black" style={{ color: C.primary }}>{fmtDateTime(appt.appointmentDate)}</p>
+                                  {appt.service && (
+                                    <p className="text-[10px] font-bold text-slate-500 mt-0.5">{appt.service.name}</p>
+                                  )}
                                   <p className="text-[10px] font-bold text-slate-400 uppercase mt-0.5 flex items-center gap-2">
                                     <Clock size={10} /> Check-in: {appt.checkInStatus}
                                   </p>
@@ -605,6 +568,98 @@ export default function PatientViewPage() {
                 <FinancialStat label="Outstanding" value={balance} color={balance > 0 ? C.accent : C.emerald} />
               </div>
 
+              {/* Unpaid Balances */}
+              {(() => {
+                const unpaidPayments = patient.payments?.filter(p => num(p.remainingBalance) > 0) || [];
+                const unpaidServices = patient.services?.filter(s => num(s.due_balance) > 0) || [];
+                
+                if (unpaidPayments.length === 0 && unpaidServices.length === 0) return null;
+                
+                return (
+                  <div className="space-y-2 pt-4 border-t border-slate-50">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                      <AlertCircle size={11} /> Unpaid Balances
+                    </p>
+                    
+                    {/* Unpaid Services */}
+                    {unpaidServices.length > 0 && (
+                      <div className="space-y-2">
+                        {unpaidServices.map((svc) => (
+                          <div key={svc.id} className="flex items-center justify-between bg-red-50 rounded-2xl px-4 py-3 border border-red-100">
+                            <div>
+                              <p className="text-[11px] font-black" style={{ color: C.primary }}>
+                                {svc.baseService?.name || "Service"}
+                              </p>
+                              <p className="text-[10px] font-bold text-red-600">
+                                Due: ETB {num(svc.due_balance).toLocaleString()} · Paid: ETB {num(svc.paid_balance).toLocaleString()}
+                                {num(svc.discount) > 0 ? ` · Discount: ETB ${num(svc.discount).toLocaleString()}` : ""}
+                              </p>
+                            </div>
+                            <span className="text-[10px] font-black text-red-600">
+                              Unpaid: ETB {num(svc.due_balance).toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    
+                    {/* Unpaid Payments */}
+                    {unpaidPayments.length > 0 && (
+                      <div className="space-y-2">
+                        {unpaidPayments.map((p, i) => (
+                          <div key={i} className="flex items-center justify-between bg-red-50 rounded-2xl px-4 py-3 border border-red-100">
+                            <div>
+                              <p className="text-[11px] font-black" style={{ color: C.primary }}>
+                                {p.requestedService?.baseService?.name || "Payment"}
+                              </p>
+                              <p className="text-[10px] font-bold text-red-600">
+                                Paid: ETB {num(p.amountPaid).toLocaleString()}
+                              </p>
+                            </div>
+                            <span className="text-[10px] font-black text-red-600">
+                              Remaining: ETB {num(p.remainingBalance).toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Requested Services */}
+              {(patient.services?.length ?? 0) > 0 && (
+                <div className="space-y-2 pt-4 border-t border-slate-50">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                    <ClipboardList size={11} /> Requested Services & Payment Status
+                  </p>
+                  <div className="space-y-2">
+                    {patient.services!.map((svc) => {
+                      const sc = STATUS_COLORS[svc.payment_status] || STATUS_COLORS.Pending;
+                      return (
+                        <div key={svc.id} className="flex items-center justify-between bg-slate-50 rounded-2xl px-4 py-3">
+                          <div>
+                            <p className="text-[11px] font-black" style={{ color: C.primary }}>
+                              {svc.baseService?.name || "Service"}
+                            </p>
+                            <p className="text-[10px] font-bold text-slate-400">
+                              Due: ETB {num(svc.due_balance).toLocaleString()} · Paid: ETB {num(svc.paid_balance).toLocaleString()}
+                              {num(svc.discount) > 0 ? ` · Discount: ETB ${num(svc.discount).toLocaleString()}` : ""}
+                            </p>
+                          </div>
+                          <span
+                            className="text-[9px] font-black px-2 py-1 rounded-lg shrink-0"
+                            style={{ backgroundColor: sc.bg, color: sc.text }}
+                          >
+                            {svc.payment_status}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Payment ledger */}
               {(patient.payments?.length ?? 0) > 0 ? (
                 <div className="space-y-2 pt-4 border-t border-slate-50">
@@ -656,7 +711,7 @@ export default function PatientViewPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {labResults.map(lr => {
                       const isDone = lr.request?.status === "Completed" || !!lr.result;
-                      const SERVER = BASE_API_URL.replace("/api", "");
+                      const SERVER = BASE_API_URL?.replace("/api", "");
                       return (
                         <div key={lr.id} className={`rounded-2xl border p-4 space-y-3 ${isDone ? "border-gray-200 bg-gray-50/50" : "border-gray-100 bg-white"}`}>
                           <div className="flex items-start justify-between gap-2">
@@ -1223,17 +1278,6 @@ function SectionHeader({ icon, title, color, dark = false }: {
         className="text-xs font-black uppercase tracking-[0.2em]"
         style={{ color: dark ? "white" : color }}
       >
-        {title}
-      </h2>
-    </div>
-  );
-}
-
-function SectionHeaderInline({ icon, title, color }: { icon: React.ReactNode; title: string; color: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span style={{ color }}>{icon}</span>
-      <h2 className="text-xs font-black uppercase tracking-[0.2em]" style={{ color }}>
         {title}
       </h2>
     </div>

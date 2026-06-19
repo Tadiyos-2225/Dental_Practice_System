@@ -57,6 +57,9 @@ interface Payment {
   remainingBalance: number;
   method: string;
   bankName: string | null;
+  ftNumber: string | null;
+  companyName: string | null;
+  note: string | null;
   createdAt: string;
 }
 
@@ -122,6 +125,9 @@ export default function PaymentPage() {
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [method, setMethod] = useState("Cash");
   const [bankName, setBankName] = useState("");
+  const [ftNumber, setFtNumber] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [note, setNote] = useState("");
 
   // ── Pending payment form state (SEPARATE from regular form) ──
   const [pendingPatientId, setPendingPatientId] = useState("");
@@ -130,6 +136,9 @@ export default function PaymentPage() {
   const [pendingDiscountAmount, setPendingDiscountAmount] = useState<number>(0);
   const [pendingMethod, setPendingMethod] = useState("Cash");
   const [pendingBankName, setPendingBankName] = useState("");
+  const [pendingFtNumber, setPendingFtNumber] = useState("");
+  const [pendingCompanyName, setPendingCompanyName] = useState("");
+  const [pendingNote, setPendingNote] = useState("");
 
   // UI state
   const [totals, setTotals] = useState<Totals>({
@@ -317,6 +326,10 @@ export default function PaymentPage() {
     e.preventDefault();
     if (!patientId || !serviceId || amountPaid <= 0)
       return toast.error("Please select patient/service and enter amount");
+    if (method === "Bank" && (!bankName || !ftNumber))
+      return toast.error("Bank Name and FT Number are required for Bank payments");
+    if (method === "Credit" && !companyName)
+      return toast.error("Company Name is required for Credit payments");
 
     setIsSubmitting(true);
     try {
@@ -326,6 +339,9 @@ export default function PaymentPage() {
         amountPaid,
         method,
         bankName: method === "Bank" ? bankName : null,
+        ftNumber: method === "Bank" ? ftNumber : null,
+        companyName: method === "Credit" ? companyName : null,
+        note: method === "Credit" ? note : null,
         ...(discountAmount > 0 && { discount: discountAmount }),
       });
       toast.success(
@@ -337,6 +353,10 @@ export default function PaymentPage() {
       setServiceId("");
       setAmountPaid(0);
       setDiscountAmount(0);
+      setBankName("");
+      setFtNumber("");
+      setCompanyName("");
+      setNote("");
       fetchPayments(searchQuery);
     } catch (error) {
       toast.error("Error creating payment");
@@ -349,6 +369,10 @@ export default function PaymentPage() {
     e.preventDefault();
     if (!pendingServiceId || !pendingPatientId || pendingAmountPaid <= 0)
       return toast.error("Please select a patient, a pending service and enter amount paid");
+    if (pendingMethod === "Bank" && (!pendingBankName || !pendingFtNumber))
+      return toast.error("Bank Name and FT Number are required for Bank payments");
+    if (pendingMethod === "Credit" && !pendingCompanyName)
+      return toast.error("Company Name is required for Credit payments");
 
     setIsPendingSubmitting(true);
     try {
@@ -358,12 +382,19 @@ export default function PaymentPage() {
         amountPaid: pendingAmountPaid,
         method: pendingMethod,
         bankName: pendingMethod === "Bank" ? pendingBankName : null,
+        ftNumber: pendingMethod === "Bank" ? pendingFtNumber : null,
+        companyName: pendingMethod === "Credit" ? pendingCompanyName : null,
+        note: pendingMethod === "Credit" ? pendingNote : null,
         ...(pendingDiscountAmount > 0 && { discount: pendingDiscountAmount }),
       });
       toast.success("✅ Pending service payment recorded");
       setPendingServiceId("");
       setPendingAmountPaid(0);
       setPendingDiscountAmount(0);
+      setPendingBankName("");
+      setPendingFtNumber("");
+      setPendingCompanyName("");
+      setPendingNote("");
       fetchPayments(searchQuery);
       fetchPendingRequestedServices(pendingPatientId);
     } catch (error: any) {
@@ -396,8 +427,8 @@ export default function PaymentPage() {
                   ).toFixed(2)}`
                 );
                 fetchPayments(searchQuery);
-              } catch (error) {
-                toast.error("Error deleting payment");
+              } catch (error: any) {
+                toast.error(error.response?.data?.message || error.message || "Error deleting payment");
               }
             }}
             className="px-4 py-1.5 bg-red-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-lg shadow-red-600/10 hover:bg-red-700 transition-all"
@@ -495,6 +526,14 @@ export default function PaymentPage() {
             <div className="flex flex-col gap-0.5">
               <span className="text-[10px] font-bold text-gray-900 uppercase tracking-tight">{p.method}</span>
               {p.bankName && <span className="text-[9px] text-gray-500 font-medium italic">{p.bankName}</span>}
+            </div>
+          </td>
+          <td className="p-4">
+            <div className="flex flex-col gap-0.5">
+              {p.ftNumber && <span className="text-sm font-medium text-gray-700">FT: {p.ftNumber}</span>}
+              {p.companyName && <span className="text-sm font-medium text-gray-700">Company: {p.companyName}</span>}
+              {p.note && <span className="text-xs text-gray-500 italic">Note: {p.note}</span>}
+              {!p.ftNumber && !p.companyName && !p.note && <span className="text-gray-300 text-xs">—</span>}
             </div>
           </td>
           <td className="p-4 flex items-center justify-between">
@@ -600,9 +639,10 @@ export default function PaymentPage() {
             onChange={(e) => setPatientId(e.target.value)}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isSubmitting || isLoading || !auxDataLoaded}
+            required
           >
             <option value="">
-              {isLoading ? "Loading Patients..." : "Select Patient"}
+              {isLoading ? "Loading Patients..." : "Select Patient *"}
             </option>
             {patients.map((p) => (
               <option key={p.id} value={p.id}>
@@ -616,9 +656,10 @@ export default function PaymentPage() {
             onChange={(e) => setServiceId(e.target.value)}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isSubmitting || isLoading || !auxDataLoaded}
+            required
           >
             <option value="">
-              {isLoading ? "Loading Services..." : "Select Service"}
+              {isLoading ? "Loading Services..." : "Select Service *"}
             </option>
             {services.map((s) => (
               <option key={s.id} value={s.id}>
@@ -629,13 +670,14 @@ export default function PaymentPage() {
 
           <input
             type="number"
-            placeholder="Amount Paid"
+            placeholder="Amount Paid *"
             value={amountPaid || ""}
             onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             min="0"
             step="0.01"
             disabled={isSubmitting}
+            required
           />
 
           <input
@@ -654,23 +696,59 @@ export default function PaymentPage() {
             onChange={(e) => setMethod(e.target.value)}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isSubmitting}
+            required
           >
             <option value="Cash">Cash</option>
             <option value="Bank">Bank Transfer</option>
+            <option value="Credit">Credit</option>
           </select>
 
           {method === "Bank" && (
-            <input
-              type="text"
-              placeholder="Bank Name (e.g., CBE, BOA)"
-              value={bankName}
-              onChange={(e) => setBankName(e.target.value)}
-              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-              disabled={isSubmitting}
-            />
+            <>
+              <input
+                type="text"
+                placeholder="Bank Name (e.g., CBE, BOA) *"
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isSubmitting}
+                required
+              />
+              <input
+                type="text"
+                placeholder="FT Number / Transaction ID *"
+                value={ftNumber}
+                onChange={(e) => setFtNumber(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isSubmitting}
+                required
+              />
+            </>
           )}
 
-          <div className={method === "Bank" ? "md:col-span-2" : "md:col-span-1"} />
+          {method === "Credit" && (
+            <>
+              <input
+                type="text"
+                placeholder="Company Name *"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isSubmitting}
+                required
+              />
+              <input
+                type="text"
+                placeholder="Note (Optional)"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isSubmitting}
+              />
+            </>
+          )}
+
+          <div className={(method === "Bank" || method === "Credit") ? "md:col-span-1" : "md:col-span-1"} />
 
           <button
             type="submit"
@@ -705,9 +783,10 @@ export default function PaymentPage() {
             onChange={(e) => setPendingPatientId(e.target.value)}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isPendingSubmitting || isLoading || !auxDataLoaded}
+            required
           >
             <option value="">
-              {isLoading ? "Loading Patients..." : "Select Patient"}
+              {isLoading ? "Loading Patients..." : "Select Patient *"}
             </option>
             {patients.map((p) => (
               <option key={p.id} value={p.id}>
@@ -729,13 +808,14 @@ export default function PaymentPage() {
             }}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isPendingSubmitting || !pendingPatientId || isLoading}
+            required
           >
             <option value="">
               {!pendingPatientId
                 ? "Select patient first"
                 : pendingRequestedServices.length === 0
                   ? "No pending services"
-                  : "Select Pending Service"}
+                  : "Select Pending Service *"}
             </option>
             {pendingRequestedServices.map((ps) => (
               <option key={ps.recordId + ps.service.id} value={ps.service.id}>
@@ -747,13 +827,14 @@ export default function PaymentPage() {
 
           <input
             type="number"
-            placeholder="Amount Paid"
+            placeholder="Amount Paid *"
             value={pendingAmountPaid || ""}
             onChange={(e) => setPendingAmountPaid(parseFloat(e.target.value) || 0)}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             min="0"
             step="0.01"
             disabled={isPendingSubmitting}
+            required
           />
 
           <input
@@ -772,20 +853,56 @@ export default function PaymentPage() {
             onChange={(e) => setPendingMethod(e.target.value)}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isPendingSubmitting}
+            required
           >
             <option value="Cash">Cash</option>
             <option value="Bank">Bank Transfer</option>
+            <option value="Credit">Credit</option>
           </select>
 
           {pendingMethod === "Bank" && (
-            <input
-              type="text"
-              placeholder="Bank Name"
-              value={pendingBankName}
-              onChange={(e) => setPendingBankName(e.target.value)}
-              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-              disabled={isPendingSubmitting}
-            />
+            <>
+              <input
+                type="text"
+                placeholder="Bank Name *"
+                value={pendingBankName}
+                onChange={(e) => setPendingBankName(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isPendingSubmitting}
+                required
+              />
+              <input
+                type="text"
+                placeholder="FT Number / Transaction ID *"
+                value={pendingFtNumber}
+                onChange={(e) => setPendingFtNumber(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isPendingSubmitting}
+                required
+              />
+            </>
+          )}
+
+          {pendingMethod === "Credit" && (
+            <>
+              <input
+                type="text"
+                placeholder="Company Name *"
+                value={pendingCompanyName}
+                onChange={(e) => setPendingCompanyName(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isPendingSubmitting}
+                required
+              />
+              <input
+                type="text"
+                placeholder="Note (Optional)"
+                value={pendingNote}
+                onChange={(e) => setPendingNote(e.target.value)}
+                className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+                disabled={isPendingSubmitting}
+              />
+            </>
           )}
 
           {/* Service info preview */}
@@ -846,6 +963,7 @@ export default function PaymentPage() {
               <th className="p-4 font-bold tracking-wide text-right">Remaining Balance</th>
               <th className="p-4 font-bold tracking-wide text-right">Total Unpaid</th>
               <th className="p-4 font-bold tracking-wide">Method</th>
+              <th className="p-4 font-bold tracking-wide">Details</th>
               <th className="p-4 font-bold tracking-wide">Date & Actions</th>
             </tr>
           </thead>
@@ -866,12 +984,7 @@ export default function PaymentPage() {
         <ReceiptModal
           patient={showReceipt.patient}
           service={showReceipt.service}
-          payment={{
-            id: showReceipt.id,
-            amountPaid: showReceipt.amountPaid,
-            remainingBalance: showReceipt.remainingBalance,
-            createdAt: showReceipt.createdAt
-          }}
+          payment={showReceipt}
           onClose={() => setShowReceipt(null)}
         />
       )}

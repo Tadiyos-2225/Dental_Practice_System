@@ -25,7 +25,7 @@ const statusBadge = (status: string) => {
 };
 
 export default function LabPage() {
-  const SERVER_URL = BASE_API_URL.replace("/api", "");
+  const SERVER_URL = BASE_API_URL?.replace("/api", "");
 
   const [activeTab, setActiveTab] = useState<TabKey>("pending");
   const [requests, setRequests] = useState<any[]>([]);

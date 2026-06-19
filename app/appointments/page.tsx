@@ -227,8 +227,8 @@ export default function AppointmentsPage() {
                   await api.delete(`/appointments/${id}`);
                   toast.success("Deleted successfully");
                   fetchAppointments();
-                } catch {
-                  toast.error("Delete failed");
+                } catch (error: any) {
+                  toast.error(error.response?.data?.message || error.message || "Delete failed");
                 }
               }}
               className="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600 transition"

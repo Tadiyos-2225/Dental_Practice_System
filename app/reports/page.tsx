@@ -16,6 +16,10 @@ interface Report {
   remainingBalance: number;
   discount: number;
   method: string;
+  bankName?: string | null;
+  ftNumber?: string | null;
+  companyName?: string | null;
+  note?: string | null;
   paymentStatus: string;
   createdAt: string;
 }
@@ -34,7 +38,7 @@ export default function ReportsPage() {
   const [summary, setSummary] = useState<{
     totals: { totalPaid: number; count: number };
     daily: { date: string; totalPaid: number; count: number }[];
-    payments: { id: string; patientName: string; serviceName: string; amountPaid: number; method: string; bankName: string | null; createdAt: string }[];
+    payments: { id: string; patientName: string; serviceName: string; amountPaid: number; method: string; bankName: string | null; ftNumber: string | null; companyName: string | null; note: string | null; createdAt: string }[];
     meta: { startDate: string; endDate: string };
   } | null>(null);
 
@@ -131,6 +135,11 @@ export default function ReportsPage() {
       Paid: r.amountPaid,
       Balance: r.remainingBalance,
       Discount: r.discount,
+      Method: r.method,
+      "Bank Name": r.bankName || "",
+      "FT Number": r.ftNumber || "",
+      "Company Name": r.companyName || "",
+      Note: r.note || "",
       Date: new Date(r.createdAt).toLocaleDateString(),
     }));
 
@@ -332,6 +341,7 @@ export default function ReportsPage() {
                   <th className="p-4 font-bold tracking-wide">Remaining</th>
                   <th className="p-4 font-bold tracking-wide">Discount</th>
                   <th className="p-4 font-bold tracking-wide">Method</th>
+                  <th className="p-4 font-bold tracking-wide">Details</th>
                   <th className="p-4 font-bold tracking-wide">Date</th>
                   <th className="p-4 font-bold tracking-wide text-center">Action</th>
                 </tr>
@@ -363,7 +373,15 @@ export default function ReportsPage() {
                       {formatCurrency(r.discount)}
                     </td>
                     <td className="p-4 text-gray-600">
-                      {r.method || "—"}
+                      {r.method || "—"}{r.bankName ? ` · ${r.bankName}` : ""}
+                    </td>
+                    <td className="p-4">
+                      <div className="flex flex-col gap-0.5">
+                        {r.ftNumber && <span className="text-sm font-medium text-gray-700">FT: {r.ftNumber}</span>}
+                        {r.companyName && <span className="text-sm font-medium text-gray-700">Company: {r.companyName}</span>}
+                        {r.note && <span className="text-xs text-gray-500 italic">Note: {r.note}</span>}
+                        {!r.ftNumber && !r.companyName && !r.note && <span className="text-gray-300 text-xs">—</span>}
+                      </div>
                     </td>
                     <td className="p-4 text-gray-500 text-xs">
                       {new Date(r.createdAt).toLocaleDateString()}
@@ -498,8 +516,28 @@ export default function ReportsPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500 font-medium">Payment Method:</span>
-                  <span className="font-bold text-gray-900">{selectedReport.method || "—"}</span>
+                  <span className="font-bold text-gray-900">
+                    {selectedReport.method || "—"}{selectedReport.bankName ? ` · ${selectedReport.bankName}` : ""}
+                  </span>
                 </div>
+                {selectedReport.ftNumber && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 font-medium">FT Number:</span>
+                    <span className="font-bold text-gray-900">{selectedReport.ftNumber}</span>
+                  </div>
+                )}
+                {selectedReport.companyName && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 font-medium">Company Name:</span>
+                    <span className="font-bold text-gray-900">{selectedReport.companyName}</span>
+                  </div>
+                )}
+                {selectedReport.note && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 font-medium">Note:</span>
+                    <span className="font-bold text-gray-900">{selectedReport.note}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-gray-500 font-medium">Report Date:</span>
                   <span className="text-gray-600">{new Date(selectedReport.createdAt).toLocaleDateString()}</span>

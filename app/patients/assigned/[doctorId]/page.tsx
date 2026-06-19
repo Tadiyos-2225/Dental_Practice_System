@@ -650,7 +650,12 @@ function AssignedPatientsPage() {
       data.append("description", formData.description);
       data.append("prescribedMedicine", formData.medicine);
       data.append("dosage", formData.dosage);
-      data.append("serviceIds", JSON.stringify(formData.selectedServices));
+      const cleanedServiceIds = Array.isArray(formData.selectedServices)
+        ? formData.selectedServices.map((id) => Number(id)).filter((n) => !Number.isNaN(n))
+        : [];
+      if (cleanedServiceIds.length) {
+        data.append("serviceIds", JSON.stringify(cleanedServiceIds));
+      }
       data.append("discounts", JSON.stringify(formData.discounts));
       data.append("urgency", formData.urgency);
       data.append("followUpDate", formData.followUpDate);
@@ -676,7 +681,10 @@ function AssignedPatientsPage() {
         method,
         body: data
       });
-      if (!res.ok) throw new Error("Operation failed");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || "Operation failed");
+      }
 
       toast.success(editingRecord ? "Entry updated" : "Entry created");
       setCreatingForPatient(null);
@@ -1515,7 +1523,7 @@ function AssignedPatientsPage() {
                             <div className="flex flex-wrap gap-2">
                               {lab.fileUrl && (
                                 <button
-                                  onClick={() => window.open(`${BASE_API_URL.replace("/api", "").replace(/\/$/, "")}${lab.fileUrl}`, "_blank")}
+                                  onClick={() => window.open(`${BASE_API_URL?.replace("/api", "").replace(/\/$/, "")}${lab.fileUrl}`, "_blank")}
                                   className="flex items-center gap-2 px-4 py-2.5 bg-gray-50 border border-gray-100 text-gray-900 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-gray-100 transition-all font-bold"
                                 >
                                   <DownloadIcon size={13} /> Report File
@@ -1524,7 +1532,7 @@ function AssignedPatientsPage() {
                               {Array.isArray(lab.documents) && lab.documents.length > 0 && lab.documents.map((doc, idx) => (
                                 <button
                                   key={idx}
-                                  onClick={() => window.open(`${BASE_API_URL.replace("/api", "").replace(/\/$/, "")}${doc.url}`, "_blank")}
+                                  onClick={() => window.open(`${BASE_API_URL?.replace("/api", "").replace(/\/$/, "")}${doc.url}`, "_blank")}
                                   className="flex items-center gap-2 px-4 py-2.5 bg-gray-50 border border-gray-100 text-gray-900 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-gray-100 transition-all font-bold"
                                 >
                                   <DownloadIcon size={13} /> {doc.filename || `Attachment ${idx + 1}`}

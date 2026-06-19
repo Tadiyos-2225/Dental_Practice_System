@@ -108,7 +108,16 @@ export default function UserManagementPage() {
     const res = await authFetch(`${BASE_API_URL}/users/${userId}`, {
       method: "DELETE",
     });
-    if (!res.ok) throw new Error("Failed to delete user");
+    if (!res.ok) {
+      let errorMessage = "Failed to delete user";
+      try {
+        const errorData = await res.json();
+        errorMessage = errorData.message || errorMessage;
+      } catch {
+        // ignore
+      }
+      throw new Error(errorMessage);
+    }
     setUsers((prev) => prev.filter((u) => u.id !== userId));
   };
 
@@ -123,7 +132,7 @@ export default function UserManagementPage() {
               onClick={async () => {
                 toast.dismiss(t.id);
                 try { await deleteUser(userId); toast.success("User deleted"); fetchUsers(); }
-                catch { toast.error("Delete failed"); }
+                catch (error: any) { toast.error(error.message || "Delete failed"); }
               }}
               className="bg-red text-white px-3 py-1 rounded text-sm hover:bg-opacity-90 transition"
             >
@@ -385,24 +394,24 @@ export default function UserManagementPage() {
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Username</label>
-                <input type="text" placeholder="Username" value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Username *</label>
+                <input type="text" placeholder="Username" value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" required />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Email Address</label>
-                <input type="email" placeholder="Email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Email Address *</label>
+                <input type="email" placeholder="Email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" required />
               </div>
 
               {!selectedUser && (
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Password</label>
-                    <input type="password" placeholder="Password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Password *</label>
+                    <input type="password" placeholder="Password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" required />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Confirm</label>
-                    <input type="password" placeholder="Confirm" value={formData.confirm_password} onChange={(e) => setFormData({ ...formData, confirm_password: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" />
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Confirm *</label>
+                    <input type="password" placeholder="Confirm" value={formData.confirm_password} onChange={(e) => setFormData({ ...formData, confirm_password: e.target.value })} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-red/20 focus:border-red outline-none transition-all" required />
                   </div>
                 </div>
               )}

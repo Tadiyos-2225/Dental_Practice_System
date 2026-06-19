@@ -143,6 +143,30 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
     intake: { ...defaultIntake, ...(initialData?.intake || {}) },
   });
 
+  useEffect(() => {
+    if (!initialData) return;
+    setFormData(prev => ({
+      ...prev,
+      firstName:        initialData.firstName        ?? "",
+      lastName:         initialData.lastName         ?? "",
+      gender:           initialData.gender           ?? "Male",
+      age:              initialData.age?.toString()  ?? "",
+      phoneNumber:      initialData.phoneNumber      ?? "",
+      email:            initialData.email            ?? "",
+      cardNumber:       initialData.cardNumber       ?? "",
+      city:             initialData.city             ?? "Addis Ababa",
+      subcity:          initialData.subcity          ?? "",
+      houseNumber:      initialData.houseNumber      ?? "",
+      allergies: Array.isArray(initialData.allergies)
+        ? initialData.allergies.join(", ")
+        : initialData.allergies ?? "",
+      medicalHistory:   initialData.medicalHistory   ?? "",
+      dentalHistory:    initialData.dentalHistory    ?? "",
+      assignedDoctorId: initialData.assignedDoctor?.id ?? "",
+      intake: { ...prev.intake, ...(initialData.intake || {}) },
+    }));
+  }, [initialData]);
+
   /* ---------------------------------------------------------------- */
   /*  Init — fetch doctors + patient + intake                          */
   /* ---------------------------------------------------------------- */
@@ -227,6 +251,7 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
     if (!formData.firstName.trim())   newErrors.firstName   = "First name is required";
     if (!formData.lastName.trim())    newErrors.lastName    = "Last name is required";
     if (!formData.phoneNumber.trim()) newErrors.phoneNumber = "Phone number is required";
+    if (!formData.cardNumber.trim())  newErrors.cardNumber  = "Card number is required";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -251,12 +276,11 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
 
     try {
       let pid = patientId;
-      const config = { headers: { "Content-Type": "multipart/form-data" } };
 
       if (patientId) {
-        await api.put(`/patients/${patientId}`, data, config);
+        await api.put(`/patients/${patientId}`, data);
       } else {
-        const res = await api.post(`/patients`, data, config);
+        const res = await api.post(`/patients`, data);
         pid = res.data?.patient?.id;
       }
 
@@ -331,7 +355,7 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
         </header>
 
         {/* ── BODY ────────────────────────────────────────────────── */}
-        <main className="max-w-[1600px] mx-auto px-10 py-10 grid grid-cols-12 gap-10">
+        <main className="w-full px-10 py-10 grid grid-cols-12 gap-10">
 
           {/* ── LEFT COL ── */}
           <div className="col-span-12 lg:col-span-8 space-y-8">
@@ -354,10 +378,11 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
                   error={errors.lastName}
                 />
                 <Input
-                  label="Card Number"
+                  label="Card Number *"
                   name="cardNumber"
                   value={formData.cardNumber}
                   onChange={handleInputChange}
+                  error={errors.cardNumber}
                 />
                 <Input
                   label="Age"
