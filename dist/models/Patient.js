@@ -42,6 +42,7 @@ let Patient = class Patient {
     services;
     createdAt;
     updatedAt;
+    status;
 };
 exports.Patient = Patient;
 __decorate([
@@ -144,6 +145,14 @@ __decorate([
     (0, typeorm_1.UpdateDateColumn)(),
     __metadata("design:type", Date)
 ], Patient.prototype, "updatedAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({
+        type: "enum",
+        enum: ["New", "Seen", "Completed", "In Treatment", "Follow-up Required"],
+        default: "New"
+    }),
+    __metadata("design:type", String)
+], Patient.prototype, "status", void 0);
 exports.Patient = Patient = __decorate([
     (0, typeorm_1.Entity)()
 ], Patient);

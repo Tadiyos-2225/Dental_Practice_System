@@ -10,14 +10,12 @@ import { ILike, Between, In, Repository } from "typeorm";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import fs from "fs";
-import path from "path";
 
 import { AuditLogger } from "../utils/auditLogger";
 
 const patientRepo = AppDataSource.getRepository(Patient);
 const userRepo = AppDataSource.getRepository(User);
 const appointmentRepo = AppDataSource.getRepository(Appointment);
-const paymentRepo = AppDataSource.getRepository(Payment);
 const medicalRepo = AppDataSource.getRepository(MedicalRecord);
 const serviceRepo = AppDataSource.getRepository(Service);
 
@@ -58,17 +56,17 @@ const getDateRange = (
 };
 
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
+  destination: (_req, file, cb) => {
     const dest = file.fieldname === "excel" ? "uploads/bulk" : "uploads/medical_records";
     if (!fs.existsSync(dest)) {
       fs.mkdirSync(dest, { recursive: true });
     }
     cb(null, dest);
   },
-  filename: (req, file, cb) => cb(null, Date.now() + "-" + file.originalname),
+  filename: (_req, file, cb) => cb(null, Date.now() + "-" + file.originalname),
 });
 
-const fileFilter = (req: Request, file: Express.Multer.File, cb: any) => {
+const fileFilter = (_req: Request, file: Express.Multer.File, cb: any) => {
   const allowedMimeTypes = [
     "image/jpeg",
     "image/png",
@@ -85,7 +83,7 @@ const fileFilter = (req: Request, file: Express.Multer.File, cb: any) => {
   }
 };
 
-const excelFileFilter = (req: Request, file: Express.Multer.File, cb: any) => {
+const excelFileFilter = (_req: Request, file: Express.Multer.File, cb: any) => {
   const allowedMimeTypes = [
     "application/vnd.ms-excel",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -179,7 +177,6 @@ export class PatientController {
 
       const patientsWithStatus = patients.map((p) => ({
         ...p,
-        status: PatientController.getPatientStatus(p),
       }));
       return res.status(200).json(patientsWithStatus);
     } catch (error) {
@@ -198,7 +195,7 @@ export class PatientController {
     patient.serviceEndDate = fifteenDaysFromNowUTC;
     await repo.save(patient);
   }
-  static getPatientStatus(patient: Patient): "Active" | "Inactive" {
+  static getPatientActiveStatus(patient: Patient): "Active" | "Inactive" {
     if (!patient.serviceEndDate) return "Inactive";
     
     // Compare using UTC dates to avoid timezone issues
@@ -209,6 +206,13 @@ export class PatientController {
     
     return serviceEndUTC > todayUTC ? "Active" : "Inactive";
   }
+
+  static getPatientStatus(patient: Patient): string {
+    const activeStatus = this.getPatientActiveStatus(patient);
+    if (activeStatus === "Inactive") return "Inactive";
+    return patient.status || "New";
+  }
+
   static async createPatient(req: Request, res: Response) {
     try {
       const {
@@ -280,14 +284,14 @@ export class PatientController {
 
       return res.status(201).json({
         message: "Patient created and activated for 15 days",
-        patient: { ...newPatient, status: PatientController.getPatientStatus(newPatient) },
+        patient: newPatient,
       });
     } catch (error) {
       console.error("Error creating patient:", error);
       return res.status(500).json({ message: "Internal server error", error: (error as any).message });
     }
   }
-  static async getAllPatients(req: Request, res: Response) {
+  static async getAllPatients(_req: Request, res: Response) {
     try {
       const patients = await patientRepo.find({ relations: ["assignedDoctor", "payments"], order: { createdAt: "DESC" } });
       const patientsWithData = patients.map((p) => {
@@ -333,7 +337,11 @@ export class PatientController {
 
       if (!patient) return res.status(404).json({ message: "Patient not found" });
       const totalUnpaidBalance = patient.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
-      return res.status(200).json({ ...patient, status: PatientController.getPatientStatus(patient), totalUnpaidBalance });
+      return res.status(200).json({ 
+        ...patient, 
+        status: PatientController.getPatientStatus(patient),
+        totalUnpaidBalance 
+      });
     } catch (error) {
       console.error("Error fetching patient by ID:", error);
       return res.status(500).json({ message: "Failed to fetch patient data", error: (error as any).message });
@@ -355,6 +363,7 @@ export class PatientController {
         allergies,
         assignedDoctorId,
         age,
+        status,
       } = req.body;
 
       const patient = await patientRepo.findOne({ where: { id }, relations: ["assignedDoctor"] });
@@ -393,6 +402,16 @@ export class PatientController {
         ? allergies.split(",").map((s: string) => s.trim()).filter(Boolean)
         : patient.allergies;
 
+      // Validate status if provided
+      const validStatuses = ["New", "Seen", "Completed", "In Treatment", "Follow-up Required"];
+      let patientStatus = patient.status;
+      if (status) {
+        if (!validStatuses.includes(status)) {
+          return res.status(400).json({ message: `Invalid status. Must be one of: ${validStatuses.join(", ")}` });
+        }
+        patientStatus = status;
+      }
+
       Object.assign(patient, {
         firstName,
         lastName,
@@ -408,6 +427,7 @@ export class PatientController {
         dentalHistory:  dentalHistory  ?? patient.dentalHistory,
         assignedDoctor,
         age: age ? parseInt(age) : patient.age,
+        status: patientStatus,
       });
 
       // Handle newly uploaded documents
@@ -418,7 +438,7 @@ export class PatientController {
       }
 
       const updated = await patientRepo.save(patient);
-      return res.status(200).json({ message: "Patient updated successfully", patient: { ...updated, status: PatientController.getPatientStatus(updated) } });
+      return res.status(200).json({ message: "Patient updated successfully", patient: { ...updated, status: updated.status } });
     } catch (error) {
       console.error("Error updating patient:", error);
       return res.status(500).json({ message: "Internal server error", error: (error as any).message });
@@ -442,6 +462,50 @@ export class PatientController {
         errorMessage = "Patient cannot be deleted because they have associated records (appointments, payments, medical records, etc.)";
       } else if (error.message) {
         errorMessage = `Failed to delete patient: ${error.message}`;
+      }
+      
+      return res.status(500).json({ 
+        message: errorMessage,
+        error: error.message || "Internal server error"
+      });
+    }
+  }
+
+  static async batchDeletePatients(req: Request, res: Response) {
+    try {
+      const { ids } = req.body;
+      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ message: "No patient IDs provided" });
+      }
+
+      const patients = await patientRepo.findByIds(ids);
+      if (patients.length === 0) {
+        return res.status(404).json({ message: "No patients found" });
+      }
+
+      await patientRepo.remove(patients);
+      
+      // Log audit for each deleted patient
+      for (const patient of patients) {
+        await AuditLogger.log(req, "BATCH_DELETE_PATIENT", "PATIENTS", { 
+          patientId: patient.id, 
+          patientName: `${patient.firstName} ${patient.lastName}` 
+        });
+      }
+
+      return res.status(200).json({ 
+        message: `${patients.length} patients deleted successfully`,
+        deletedCount: patients.length 
+      });
+    } catch (error: any) {
+      console.error("Error batch deleting patients:", error);
+      
+      let errorMessage = "Failed to delete selected patients";
+      
+      if (error.code === '23503') {
+        errorMessage = "Some patients cannot be deleted because they have associated records (appointments, payments, medical records, etc.)";
+      } else if (error.message) {
+        errorMessage = `Failed to delete selected patients: ${error.message}`;
       }
       
       return res.status(500).json({ 
@@ -621,7 +685,7 @@ export class PatientController {
     }
   }
 
-  static async getActiveCount(req: Request, res: Response) {
+  static async getActiveCount(_req: Request, res: Response) {
     try {
       const count = await patientRepo.count();
       return res.json({ total: count });

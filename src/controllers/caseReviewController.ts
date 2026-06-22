@@ -84,4 +84,68 @@ export class CaseReviewController {
             return res.status(500).json({ message: "Internal server error" });
         }
     }
+
+    static async editCase(req: Request, res: Response) {
+        try {
+            const { caseId, reason, status } = req.body;
+            const userId = (req as any).user.id;
+
+            const caseReview = await caseReviewRepo.findOne({
+                where: { id: caseId },
+                relations: ["sharedBy"]
+            });
+
+            if (!caseReview) {
+                return res.status(404).json({ message: "Case not found" });
+            }
+
+            // Optional: Only allow the user who shared the case to edit it
+            // if (caseReview.sharedBy.id !== userId) {
+            //     return res.status(403).json({ message: "Not authorized to edit this case" });
+            // }
+
+            if (reason) caseReview.reason = reason;
+            if (status) caseReview.status = status;
+
+            await caseReviewRepo.save(caseReview);
+
+            return res.status(200).json({
+                message: "Case updated successfully",
+                caseReview
+            });
+        } catch (error) {
+            console.error("Error editing case:", error);
+            return res.status(500).json({ message: "Internal server error" });
+        }
+    }
+
+    static async deleteCase(req: Request, res: Response) {
+        try {
+            const { caseId } = req.params;
+            const userId = (req as any).user.id;
+
+            const caseReview = await caseReviewRepo.findOne({
+                where: { id: caseId },
+                relations: ["sharedBy"]
+            });
+
+            if (!caseReview) {
+                return res.status(404).json({ message: "Case not found" });
+            }
+
+            // Optional: Only allow the user who shared the case to delete it
+            // if (caseReview.sharedBy.id !== userId) {
+            //     return res.status(403).json({ message: "Not authorized to delete this case" });
+            // }
+
+            await caseReviewRepo.remove(caseReview);
+
+            return res.status(200).json({
+                message: "Case deleted successfully"
+            });
+        } catch (error) {
+            console.error("Error deleting case:", error);
+            return res.status(500).json({ message: "Internal server error" });
+        }
+    }
 }

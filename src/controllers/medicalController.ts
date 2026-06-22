@@ -141,7 +141,7 @@ export class MedicalController {
         requestedServices = originalServices.map(s => {
           const serviceDiscount = Number(parsedDiscounts[s.id] || 0);
           return requestedServiceRepo.create({
-            patient,
+            patient: { id: patient.id },
             baseService: s,
             status: "Pending",
             payment_status: "Unpaid",
@@ -165,7 +165,7 @@ export class MedicalController {
           const plannedRequestedServices = plannedServices.map(s => {
             const planItem = parsedTreatmentPlan.find((item: any) => item.serviceId === s.id);
             return requestedServiceRepo.create({
-              patient,
+              patient: { id: patient.id },
               baseService: s,
               status: "Pending",
               payment_status: "Unpaid",
@@ -237,8 +237,8 @@ export class MedicalController {
       } : undefined;
 
       const record = medicalRepo.create({
-        patient,
-        doctor,
+        patient: { id: patient.id },
+        doctor: { id: doctor.id },
         services: [],
         description: normalize(description),
         chiefComplaint: normalize(chiefComplaint),
@@ -257,14 +257,22 @@ export class MedicalController {
         vitalSigns: formattedVitals
       });
 
-      const savedRecord = await medicalRepo.save(record);
+      const tempRecord = await medicalRepo.save(record);
+      const savedRecord = await medicalRepo.findOne({
+        where: { id: tempRecord.id },
+        relations: ["doctor", "patient", "services", "services.baseService", "vitals", "treatmentSteps", "treatmentSteps.procedure"]
+      });
+
+      if (!savedRecord) {
+        throw new Error("Failed to retrieve saved record");
+      }
 
       // ✅ Save Structured Vital Signs
       if (sanitizedVitals) {
         const vital = vitalRepo.create({
           ...sanitizedVitals,
-          medicalRecord: savedRecord,
-          patient: patient
+          medicalRecord: { id: savedRecord.id } as any,
+          patient: { id: patient.id } as any
         });
         await vitalRepo.save(vital);
       }
@@ -276,12 +284,12 @@ export class MedicalController {
           if (!p?.name) continue;
           const procCode = await resolveProcedureCode(String(p.name), parseDecimal(p.cost));
           const step = treatmentStepRepo.create({
-            procedure: procCode ? procCode : undefined,
+            procedure: procCode ? { id: procCode.id } : undefined,
             notes: normalize(p.notes),
             cost: Number(p.cost || 0),
             status: "Completed",
             completedAt: p.date ? new Date(p.date) : new Date(),
-            medicalRecord: savedRecord
+            medicalRecord: { id: savedRecord.id } as any
           });
           await treatmentStepRepo.save(step);
         }
@@ -290,12 +298,10 @@ export class MedicalController {
       // Link requested services to this record and persist
       if (requestedServices.length > 0) {
         for (const rs of requestedServices) {
-          rs.medicalRecord = savedRecord;
-          rs.patient = patient;
+          rs.medicalRecord = { id: savedRecord.id } as any;
+          rs.patient = { id: patient.id } as any;
         }
         await requestedServiceRepo.save(requestedServices);
-        savedRecord.services = requestedServices;
-        await medicalRepo.save(savedRecord);
       }
 
       // ✅ Automatically complete today's In-Progress appointment if no labs are requested
@@ -321,6 +327,10 @@ export class MedicalController {
             appointment.status = "Completed";
             appointment.checkInStatus = "Seen";
             await appointmentRepo.save(appointment);
+            
+            // Update patient status to Completed
+            patient.status = "Completed";
+            await patientRepo.save(patient);
           }
         }
       } catch (apptErr) {
@@ -333,11 +343,11 @@ export class MedicalController {
         if (followUpDate) {
           const appointmentRepo = AppDataSource.getRepository(Appointment);
           const followUpAppt = appointmentRepo.create({
-            patient,
+            patient: { id: patient.id },
             appointmentDate: new Date(followUpDate),
             status: "Pending",
             checkInStatus: "Scheduled",
-            doctorUser: doctor
+            doctorUser: { id: doctor.id }
           });
           await appointmentRepo.save(followUpAppt);
         }
@@ -351,8 +361,8 @@ export class MedicalController {
           .filter(rs => rs.baseService.serviceType === "Lab")
           .map(rs =>
             labResultRepo.create({
-              medicalRecord: savedRecord,
-              patient: patient,
+              medicalRecord: { id: savedRecord.id } as any,
+              patient: { id: patient.id } as any,
               testName: rs.baseService.name,
               result: "Pending",
               laboratoryName: "Pending"
@@ -379,9 +389,9 @@ export class MedicalController {
             const desiredCost = Number(p.cost ?? base.price);
             const discount = Math.max(Number(base.price) - desiredCost, 0);
             const rs = requestedServiceRepo.create({
-              patient,
+              patient: { id: patient.id } as any,
               baseService: base,
-              medicalRecord: savedRecord,
+              medicalRecord: { id: savedRecord.id } as any,
               status: "Completed",
               payment_status: "Unpaid",
               paid_balance: 0,
@@ -546,8 +556,8 @@ export class MedicalController {
           }
           const vital = vitalRepo.create({
             ...sanitizedVitals,
-            medicalRecord: record,
-            patient: record.patient
+            medicalRecord: { id: record.id } as any,
+            patient: { id: record.patient.id } as any
           });
           await vitalRepo.save(vital);
         }
@@ -571,9 +581,9 @@ export class MedicalController {
             const planDiscount = Number(itm.discount || 0);
             const taken = Boolean(itm.taken);
             return requestedServiceRepo.create({
-              patient: record.patient,
+              patient: { id: record.patient.id } as any,
               baseService: s,
-              medicalRecord: record,
+              medicalRecord: { id: record.id } as any,
               status: taken ? "Completed" : "Pending",
               payment_status: "Unpaid",
               paid_balance: 0,
@@ -590,8 +600,8 @@ export class MedicalController {
           const labRequests = newRequestedServices
             .filter(rs => rs.baseService.serviceType === "Lab")
             .map(rs => labResultRepo.create({
-              medicalRecord: record,
-              patient: record.patient,
+              medicalRecord: { id: updatedRecord.id } as any,
+              patient: { id: record.patient.id } as any,
               testName: rs.baseService.name,
               result: "Pending",
               laboratoryName: "Pending"
@@ -599,6 +609,9 @@ export class MedicalController {
 
           if (labRequests.length > 0) {
             await labResultRepo.save(labRequests);
+            // If lab is requested, set patient status to "Seen"
+            record.patient.status = "Seen";
+            await patientRepo.save(record.patient);
           }
         }
 
@@ -650,9 +663,9 @@ export class MedicalController {
         const requestedServices = originalServices.map(s => {
           const serviceDiscount = Number(parsedDiscounts[s.id] || 0);
           return requestedServiceRepo.create({
-            patient: record.patient,
+            patient: { id: record.patient.id } as any,
             baseService: s,
-            medicalRecord: record,
+            medicalRecord: { id: record.id } as any,
             status: "Pending",
             payment_status: "Unpaid",
             paid_balance: 0,
@@ -662,6 +675,13 @@ export class MedicalController {
         });
         await requestedServiceRepo.save(requestedServices);
         record.services = [...(record.services || []), ...requestedServices];
+        
+        // Check if any of the added services are lab services
+        const hasLabServices = originalServices.some(s => s.serviceType === "Lab");
+        if (hasLabServices) {
+          record.patient.status = "Seen";
+          await patientRepo.save(record.patient);
+        }
       }
 
       // ✅ Create Requested Services from Procedures (Performed Today)
@@ -678,9 +698,9 @@ export class MedicalController {
             const desiredCost = Number(p.cost ?? base.price);
             const discount = Math.max(Number(base.price) - desiredCost, 0);
             toCreate.push(requestedServiceRepo.create({
-              patient: record.patient,
+              patient: { id: record.patient.id } as any,
               baseService: base,
-              medicalRecord: record,
+              medicalRecord: { id: record.id } as any,
               status: "Completed",
               payment_status: "Unpaid",
               paid_balance: 0,
@@ -711,13 +731,13 @@ export class MedicalController {
           cleanedServiceIds.includes(s.baseService.id) &&
           s.baseService.serviceType === "Lab"
         ).map(rs =>
-          labResultRepo.create({
-            medicalRecord: updatedRecord,
-            patient: record.patient,
-            testName: rs.baseService.name,
-            result: "Pending",
-            laboratoryName: "Pending"
-          })
+            labResultRepo.create({
+              medicalRecord: { id: updatedRecord.id },
+              patient: { id: record.patient.id },
+              testName: rs.baseService.name,
+              result: "Pending",
+              laboratoryName: "Pending"
+            })
         ) || [];
 
         if (labRequests.length > 0) {

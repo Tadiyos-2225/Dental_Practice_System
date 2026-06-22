@@ -89,4 +89,11 @@ export class Patient {
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+  @Column({ 
+    type: "enum", 
+    enum: ["New", "Seen", "Completed", "In Treatment", "Follow-up Required"], 
+    default: "New" 
+  })
+  status: string;
 }

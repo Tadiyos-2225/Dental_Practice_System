@@ -11,6 +11,7 @@ router.get("/filter/registration", PatientController.filterPatientsByRegistratio
 router.get("/filter/appointments", PatientController.filterPatientsByAppointmentDate);
 router.get("/filter/payments", PatientController.filterPatientsByPaymentStatus);
 router.get("/count", PatientController.getActiveCount);
+router.post("/batch-delete", PatientController.batchDeletePatients);
 router.post("/bulk-upload", bulkUpload, PatientController.bulkUploadPatients);
 router.post("/",upload, PatientController.createPatient);
 router.get("/", PatientController.getAllPatients);

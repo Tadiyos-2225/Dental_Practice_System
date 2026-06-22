@@ -29,4 +29,5 @@ export declare class Patient {
     services: RequestedService[];
     createdAt: Date;
     updatedAt: Date;
+    status: string;
 }

@@ -6,14 +6,16 @@ export declare const bulkUpload: import("express").RequestHandler<import("expres
 export declare class PatientController {
     static filterPatientsByPaymentStatus(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static activatePatient(patient: Patient, repo: Repository<Patient>): Promise<void>;
-    static getPatientStatus(patient: Patient): "Active" | "Inactive";
+    static getPatientActiveStatus(patient: Patient): "Active" | "Inactive";
+    static getPatientStatus(patient: Patient): string;
     static createPatient(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
-    static getAllPatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getAllPatients(_req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static getPatientById(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static updatePatient(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static deletePatient(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static batchDeletePatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static bulkUploadPatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
-    static getActiveCount(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    static getActiveCount(_req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static renewPatientService(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static getByPatientAttributes(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     static searchPatients(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;

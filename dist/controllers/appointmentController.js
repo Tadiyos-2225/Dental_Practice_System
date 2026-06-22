@@ -259,6 +259,14 @@ class AppointmentController {
             if (updateData.notes !== undefined)
                 existing.notes = updateData.notes;
             const updated = await appointmentRepo.save(existing);
+            // Update patient status if appointment is completed
+            if ((updateData.status === "Completed" || updateData.checkInStatus === "Seen") && existing.patient) {
+                const patientToUpdate = await patientRepo.findOneBy({ id: existing.patient.id });
+                if (patientToUpdate) {
+                    patientToUpdate.status = "Completed";
+                    await patientRepo.save(patientToUpdate);
+                }
+            }
             return res.json({
                 message: "Appointment updated successfully.",
                 appointment: updated,
@@ -415,6 +423,20 @@ class AppointmentController {
                 appointment.checkInTime = new Date();
             }
             await appointmentRepo.save(appointment);
+            // Update patient status if checked in as Seen
+            if (status === "Seen") {
+                const apptWithPatient = await appointmentRepo.findOne({
+                    where: { id: Number(id) },
+                    relations: ["patient"]
+                });
+                if (apptWithPatient?.patient) {
+                    const patientToUpdate = await patientRepo.findOneBy({ id: apptWithPatient.patient.id });
+                    if (patientToUpdate) {
+                        patientToUpdate.status = "Completed";
+                        await patientRepo.save(patientToUpdate);
+                    }
+                }
+            }
             return res.json({
                 message: `Patient checked in as ${status}`,
                 appointment,

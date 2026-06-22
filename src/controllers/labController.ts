@@ -6,12 +6,14 @@ import { User } from "../models/User";
 import { emitToUser } from "../sockets/notificationHandler";
 import { RequestedService } from "../models/RequestedService";
 import { Appointment } from "../models/Appointment";
+import { Patient } from "../models/Patient";
 import { Between } from "typeorm";
 
 const labResultRepo = AppDataSource.getRepository(LabResult);
 const recordRepo = AppDataSource.getRepository(MedicalRecord);
 const userRepo = AppDataSource.getRepository(User);
 const requestedServiceRepo = AppDataSource.getRepository(RequestedService);
+const patientRepo = AppDataSource.getRepository(Patient);
 
 export class LabController {
   // ✅ Create lab result
@@ -344,11 +346,20 @@ export class LabController {
   static async markAsViewed(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const labResult = await labResultRepo.findOne({ where: { id: Number(id) } });
+      const labResult = await labResultRepo.findOne({ 
+        where: { id: Number(id) },
+        relations: ["patient"]
+      });
       if (!labResult) return res.status(404).json({ message: "Lab result not found" });
 
       labResult.isViewedByDoctor = true;
       await labResultRepo.save(labResult);
+      
+      // If lab result is seen by doctor, set patient status to "Completed"
+      if (labResult.patient) {
+        labResult.patient.status = "Completed";
+        await patientRepo.save(labResult.patient);
+      }
 
       return res.json({ message: "Acknowledged" });
     } catch (error) {

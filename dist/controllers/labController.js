@@ -8,11 +8,13 @@ const User_1 = require("../models/User");
 const notificationHandler_1 = require("../sockets/notificationHandler");
 const RequestedService_1 = require("../models/RequestedService");
 const Appointment_1 = require("../models/Appointment");
+const Patient_1 = require("../models/Patient");
 const typeorm_1 = require("typeorm");
 const labResultRepo = data_source_1.AppDataSource.getRepository(Labresult_1.LabResult);
 const recordRepo = data_source_1.AppDataSource.getRepository(MedicalRecord_1.MedicalRecord);
 const userRepo = data_source_1.AppDataSource.getRepository(User_1.User);
 const requestedServiceRepo = data_source_1.AppDataSource.getRepository(RequestedService_1.RequestedService);
+const patientRepo = data_source_1.AppDataSource.getRepository(Patient_1.Patient);
 class LabController {
     // ✅ Create lab result
     // ✅ Get all pending lab requests (only Lab-type services)
@@ -319,11 +321,19 @@ class LabController {
     static async markAsViewed(req, res) {
         try {
             const { id } = req.params;
-            const labResult = await labResultRepo.findOne({ where: { id: Number(id) } });
+            const labResult = await labResultRepo.findOne({
+                where: { id: Number(id) },
+                relations: ["patient"]
+            });
             if (!labResult)
                 return res.status(404).json({ message: "Lab result not found" });
             labResult.isViewedByDoctor = true;
             await labResultRepo.save(labResult);
+            // If lab result is seen by doctor, set patient status to "Completed"
+            if (labResult.patient) {
+                labResult.patient.status = "Completed";
+                await patientRepo.save(labResult.patient);
+            }
             return res.json({ message: "Acknowledged" });
         }
         catch (error) {
