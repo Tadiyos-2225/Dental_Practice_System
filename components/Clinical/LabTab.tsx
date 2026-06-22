@@ -60,7 +60,7 @@ export default function LabTab({ services }: LabTabProps) {
                                             return n.includes("lab") || n.includes("blood") || n.includes("x-ray") || n.includes("urine") || n.includes("culture") || n.includes("biopsy");
                                         });
                                     return labServices.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} — Birr {s.price}</option>
+                                        <option key={s.id} value={s.id}>{s.name}</option>
                                     ));
                                 })()}
                             </select>

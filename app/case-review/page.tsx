@@ -13,7 +13,9 @@ import {
     ChevronRightIcon,
     ActivityIcon,
     SendIcon,
-    UserCheckIcon
+    UserCheckIcon,
+    Edit3Icon,
+    Trash2Icon
 } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 
@@ -48,6 +50,10 @@ export default function CaseReviewBoard() {
     const [selectedCase, setSelectedCase] = useState<CaseReview | null>(null);
     const [newComment, setNewComment] = useState("");
     const [isCommenting, setIsCommenting] = useState(false);
+    const [isEditing, setIsEditing] = useState(false);
+    const [editReason, setEditReason] = useState("");
+    const [editStatus, setEditStatus] = useState("Open");
+    const [isProcessing, setIsProcessing] = useState(false);
 
     const fetchCases = async () => {
         try {
@@ -88,6 +94,57 @@ export default function CaseReviewBoard() {
             toast.error("Failed to add comment");
         } finally {
             setIsCommenting(false);
+        }
+    };
+
+    const handleDeleteCase = async () => {
+        if (!selectedCase) return;
+        try {
+            setIsProcessing(true);
+            if (confirm("Are you sure you want to delete this case review?")) {
+                await api.delete(`/case-reviews/${selectedCase.id}`);
+                toast.success("Case deleted successfully");
+                setSelectedCase(null);
+                fetchCases();
+            }
+        } catch (error) {
+            toast.error("Failed to delete case");
+        } finally {
+            setIsProcessing(false);
+        }
+    };
+
+    const startEdit = () => {
+        if (!selectedCase) return;
+        setEditReason(selectedCase.reason);
+        setEditStatus(selectedCase.status);
+        setIsEditing(true);
+    };
+
+    const handleSaveEdit = async () => {
+        if (!selectedCase) return;
+        try {
+            setIsProcessing(true);
+            await api.put("/case-reviews/edit", {
+                caseId: selectedCase.id,
+                reason: editReason,
+                status: editStatus
+            });
+            toast.success("Case updated successfully");
+            setIsEditing(false);
+            fetchCases();
+
+            // Update selected case locally
+            const updatedCasesRes = await api.get("/case-reviews");
+            const updatedCases = updatedCasesRes.data;
+            setCases(updatedCases);
+            const updatedCurrent = updatedCases.find((c: any) => c.id === selectedCase.id);
+            if (updatedCurrent) setSelectedCase(updatedCurrent);
+
+        } catch (error) {
+            toast.error("Failed to update case");
+        } finally {
+            setIsProcessing(false);
         }
     };
 
@@ -151,9 +208,33 @@ export default function CaseReviewBoard() {
                                 </div>
                                 <span className="text-xs font-bold text-gray-500">Dr. {c.sharedBy.username}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-gray-400">
-                                <MessageSquareIcon size={14} />
-                                <span className="text-xs font-black">{c.comments.length}</span>
+                            <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-1.5 text-gray-400">
+                                    <MessageSquareIcon size={14} />
+                                    <span className="text-xs font-black">{c.comments.length}</span>
+                                </div>
+                                <div className="flex gap-1">
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setSelectedCase(c);
+                                            startEdit();
+                                        }}
+                                        className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-brand-blue transition-all"
+                                    >
+                                        <Edit3Icon size={14} />
+                                    </button>
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setSelectedCase(c);
+                                            handleDeleteCase();
+                                        }}
+                                        className="p-1.5 hover:bg-red-50 rounded-lg text-gray-400 hover:text-red-500 transition-all"
+                                    >
+                                        <Trash2Icon size={14} />
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -175,9 +256,25 @@ export default function CaseReviewBoard() {
                                     <p className="text-sm font-bold text-gray-400">Collaborative Review Case • Ref #{selectedCase.id.slice(0, 8)}</p>
                                 </div>
                             </div>
-                            <button onClick={() => setSelectedCase(null)} className="w-12 h-12 flex items-center justify-center bg-gray-50 hover:bg-gray-100 text-gray-400 hover:text-brand-dark rounded-2xl transition-all">
-                                < ChevronRightIcon size={24} className="rotate-90 md:rotate-0" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={startEdit}
+                                    disabled={isProcessing}
+                                    className="p-2.5 flex items-center justify-center bg-gray-50 hover:bg-gray-100 text-gray-400 hover:text-brand-dark rounded-2xl transition-all disabled:opacity-50"
+                                >
+                                    <Edit3Icon size={20} />
+                                </button>
+                                <button
+                                    onClick={handleDeleteCase}
+                                    disabled={isProcessing}
+                                    className="p-2.5 flex items-center justify-center bg-gray-50 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-2xl transition-all disabled:opacity-50"
+                                >
+                                    <Trash2Icon size={20} />
+                                </button>
+                                <button onClick={() => { setSelectedCase(null); setIsEditing(false); }} className="w-12 h-12 flex items-center justify-center bg-gray-50 hover:bg-gray-100 text-gray-400 hover:text-brand-dark rounded-2xl transition-all">
+                                    < ChevronRightIcon size={24} className="rotate-90 md:rotate-0" />
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex-1 overflow-hidden flex flex-col lg:flex-row">
@@ -185,18 +282,65 @@ export default function CaseReviewBoard() {
                             <div className="w-full lg:w-2/5 p-8 overflow-y-auto border-r border-gray-100 space-y-8">
                                 <div className="space-y-4">
                                     <label className="text-[10px] font-black text-brand-blue uppercase tracking-[0.2em]">Consultation Request</label>
-                                    <div className="p-6 bg-white rounded-[32px] border border-gray-100 shadow-sm relative overflow-hidden">
-                                        <div className="absolute top-0 right-0 w-32 h-32 bg-brand-blue/5 rounded-full -mr-16 -mt-16" />
-                                        <p className="text-sm font-bold text-brand-dark leading-relaxed relative z-10 italic">
-                                            "{selectedCase.reason}"
-                                        </p>
-                                        <div className="mt-4 flex items-center gap-3">
-                                            <div className="w-8 h-8 bg-brand-blue/10 rounded-xl flex items-center justify-center text-brand-blue text-xs font-bold">
-                                                {selectedCase.sharedBy.username[0].toUpperCase()}
+                                    {isEditing ? (
+                                        <div className="p-6 bg-white rounded-[32px] border border-gray-100 shadow-sm relative overflow-hidden space-y-4">
+                                            <div className="absolute top-0 right-0 w-32 h-32 bg-brand-blue/5 rounded-full -mr-16 -mt-16" />
+                                            <textarea
+                                                placeholder="Edit consultation reason..."
+                                                className="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold text-brand-dark outline-none focus:ring-2 focus:ring-brand-blue/20 transition-all relative z-10"
+                                                value={editReason}
+                                                onChange={(e) => setEditReason(e.target.value)}
+                                                rows={4}
+                                            />
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider">Status</label>
+                                                <select
+                                                    value={editStatus}
+                                                    onChange={(e) => setEditStatus(e.target.value)}
+                                                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 outline-none"
+                                                >
+                                                    <option value="Open">Open</option>
+                                                    <option value="Resolved">Resolved</option>
+                                                    <option value="Archived">Archived</option>
+                                                </select>
                                             </div>
-                                            <span className="text-xs font-black text-gray-500">Requested by Dr. {selectedCase.sharedBy.username}</span>
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={handleSaveEdit}
+                                                    disabled={isProcessing}
+                                                    className="flex-1 p-3 bg-brand-blue text-white rounded-xl text-sm font-black hover:opacity-90 transition-all disabled:opacity-50"
+                                                >
+                                                    {isProcessing ? <RefreshCwIcon className="animate-spin inline mr-2" size={16} /> : null}
+                                                    Save Changes
+                                                </button>
+                                                <button
+                                                    onClick={() => setIsEditing(false)}
+                                                    disabled={isProcessing}
+                                                    className="p-3 bg-gray-100 text-gray-700 rounded-xl text-sm font-black hover:bg-gray-200 transition-all disabled:opacity-50"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
+                                    ) : (
+                                        <div className="p-6 bg-white rounded-[32px] border border-gray-100 shadow-sm relative overflow-hidden">
+                                            <div className="absolute top-0 right-0 w-32 h-32 bg-brand-blue/5 rounded-full -mr-16 -mt-16" />
+                                            <div className="flex items-start justify-between">
+                                                <p className="text-sm font-bold text-brand-dark leading-relaxed relative z-10 italic">
+                                                    "{selectedCase.reason}"
+                                                </p>
+                                                <span className="px-3 py-1 bg-brand-green/10 text-brand-green text-[10px] font-black uppercase tracking-widest rounded-full ml-3">
+                                                    {selectedCase.status}
+                                                </span>
+                                            </div>
+                                            <div className="mt-4 flex items-center gap-3">
+                                                <div className="w-8 h-8 bg-brand-blue/10 rounded-xl flex items-center justify-center text-brand-blue text-xs font-bold">
+                                                    {selectedCase.sharedBy.username[0].toUpperCase()}
+                                                </div>
+                                                <span className="text-xs font-black text-gray-500">Requested by Dr. {selectedCase.sharedBy.username}</span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="space-y-4">

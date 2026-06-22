@@ -60,11 +60,11 @@ export default function RootLayout({ children }: RootLayoutProps) {
   const allowedRoutes: Record<string, string[]> = {
     Admin: ["", "patients", "appointments", "reports", "waiting-room", "users", "services", "payments", "lab", "settings", "case-review"],
     Super_admin: ["", "patients", "appointments", "reports", "waiting-room", "users", "services", "payments", "lab", "settings", "case-review"],
-    Doctor: ["", "patients", "appointments", "reports", "waiting-room", "case-review"],
+    Doctor: ["", "patients", "appointments", "waiting-room", "case-review"],
     Reception: ["", "patients", "appointments", "waiting-room","payments"],
     "Lab Technician": ["", "patients", "waiting-room", "case-review","lab"],
     Pharmacist: ["", "patients", "billing", "waiting-room"],
-    Cashier: ["", "payments", "reports"],
+    Cashier: ["","appointments", "payments", "reports"],
   };
 
   const currentModule = pathname.split("/")[1] || "";

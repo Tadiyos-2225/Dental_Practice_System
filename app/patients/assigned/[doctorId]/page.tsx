@@ -176,6 +176,7 @@ interface Patient {
   age?: number | null;
   medicalRecords: MedicalRecord[];
   appointments?: Appointment[];
+  createdAt?: string;
 }
 
 function AssignedPatientsPage() {
@@ -1200,9 +1201,15 @@ function AssignedPatientsPage() {
 
   const filteredPatients = useMemo(() => {
     return Array.isArray(patients)
-      ? patients.filter(p =>
-        `${p.firstName} ${p.lastName} ${p.cardNumber}`.toLowerCase().includes(searchTerm.toLowerCase())
-      )
+      ? patients
+          .filter(p =>
+            `${p.firstName} ${p.lastName} ${p.cardNumber}`.toLowerCase().includes(searchTerm.toLowerCase())
+          )
+          .sort((a, b) => {
+            const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return dateB - dateA; // Sort descending (newest first)
+          })
       : [];
   }, [patients, searchTerm]);
 
@@ -1323,26 +1330,26 @@ function AssignedPatientsPage() {
 
       <Toaster position="bottom-right" />
 
-      <div className="w-full mx-auto space-y-8">
+      <div className="w-full mx-auto space-y-6 sm:space-y-8">
         {/* Header */}
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-          <div className="flex items-center gap-4">
-            <button onClick={() => router.back()} className="p-3 bg-white rounded-xl border border-gray-100 hover:bg-gray-50 shadow-sm transition-all focus:ring-4 focus:ring-gray-100 outline-none">
-              <ChevronLeft className="w-5 h-5 text-gray-500" />
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 sm:gap-6">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <button onClick={() => router.back()} className="p-2 sm:p-3 bg-white rounded-xl border border-gray-100 hover:bg-gray-50 shadow-sm transition-all focus:ring-4 focus:ring-gray-100 outline-none">
+              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 text-gray-500" />
             </button>
             <div>
-              <h1 className="text-3xl font-black text-brand-dark flex items-center gap-3">
-                <StethoscopeIcon className="text-red" size={32} /> Clinical Assignments
+              <h1 className="text-xl sm:text-3xl font-black text-brand-dark flex items-center gap-2 sm:gap-3">
+                <StethoscopeIcon className="text-red" size={24} /> Clinical Assignments
               </h1>
-              <p className="text-gray-400 font-bold text-xs uppercase tracking-widest mt-1">Provider Session · {doctorId}</p>
+              <p className="text-gray-400 font-bold text-[10px] sm:text-xs uppercase tracking-widest mt-1">Provider Session · {doctorId}</p>
             </div>
           </div>
 
           <div className="relative w-full lg:w-96">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <Search className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 h-4 sm:h-5 w-4 sm:w-5 text-gray-400" />
             <input
               type="text" placeholder="Search patients..."
-              className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-gray-900/5 focus:border-gray-900 transition-all outline-none font-medium text-gray-700 placeholder:text-gray-400 shadow-sm"
+              className="w-full pl-9 sm:pl-12 pr-3 sm:pr-4 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-gray-900/5 focus:border-gray-900 transition-all outline-none font-medium text-gray-700 placeholder:text-gray-400 shadow-sm text-sm"
               onChange={e => setSearchTerm(e.target.value)}
             />
           </div>
@@ -1351,132 +1358,184 @@ function AssignedPatientsPage() {
         {/* Patients List */}
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           {filteredPatients.length === 0 ? (
-            <div className="p-20 text-center flex flex-col items-center gap-4">
-              <ClipboardListIcon className="h-16 w-16 text-gray-200" />
-              <p className="font-bold text-gray-400">No active patients found in your roster.</p>
+            <div className="p-12 sm:p-20 text-center flex flex-col items-center gap-3 sm:gap-4">
+              <ClipboardListIcon className="h-12 sm:h-16 w-12 sm:w-16 text-gray-200" />
+              <p className="font-bold text-gray-400 text-sm sm:text-base">No active patients found in your roster.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="bg-black/85 text-white">
-                  <tr>
-                    <th className="p-5 font-bold tracking-wide">Patient Profile</th>
-                    <th className="p-5 font-bold tracking-wide">Card No.</th>
-                    <th className="p-5 font-bold tracking-wide text-center">Status</th>
-                    <th className="p-5 font-bold tracking-wide text-center">Gender</th>
-                    <th className="p-5 font-bold tracking-wide text-right">Clinical Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {filteredPatients.map(p => (
-                    <tr key={p.id} className="hover:bg-gray-50 transition-colors group">
-                      <td className="p-5">
-                        <div className="flex items-center gap-4">
-                          <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 group-hover:bg-gray-900 group-hover:text-white transition-all">
-                            <UserIcon size={20} />
-                          </div>
-                          <span className="font-black text-gray-900 text-lg">{p.firstName} {p.lastName}</span>
-                        </div>
-                      </td>
-                      <td className="p-5 text-gray-500 font-bold text-sm font-mono">{p.cardNumber}</td>
-                      <td className="p-5 text-center">
-                        <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider ${p.status === 'Active' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-500'}`}>
-                          {p.status}
-                        </span>
-                      </td>
-                      <td className="p-5 text-center font-bold text-gray-500 capitalize text-sm">{p.gender}</td>
-                      <td className="p-5">
-                        <div className="flex justify-end gap-3">
-                          <button onClick={() => setSharingCase(p)} className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-900 hover:bg-gray-200 rounded-xl transition-all font-bold text-xs active:scale-95">
-                            <Share2Icon className="h-4 w-4" /> Share
-                          </button>
-
-                          <button onClick={() => setViewingPatient(p)} className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-600 hover:bg-gray-200 rounded-xl transition-all font-bold text-xs active:scale-95">
-                            <ActivityIcon className="h-4 w-4" /> History
-                          </button>
-                          <button onClick={() => handleConsultInit(p)} className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white hover:bg-black rounded-xl transition-all font-bold shadow-sm shadow-black/10 text-xs active:scale-95">
-                            <PlusIcon className="h-4 w-4" /> Consult
-                          </button>
-                        </div>
-                      </td>
+            <>
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-black/85 text-white">
+                    <tr>
+                      <th className="p-4 sm:p-5 font-bold tracking-wide">Patient Profile</th>
+                      <th className="p-4 sm:p-5 font-bold tracking-wide">Card No.</th>
+                      <th className="p-4 sm:p-5 font-bold tracking-wide text-center">Status</th>
+                      <th className="p-4 sm:p-5 font-bold tracking-wide text-center">Gender</th>
+                      <th className="p-4 sm:p-5 font-bold tracking-wide text-right">Clinical Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {filteredPatients.map(p => (
+                      <tr key={p.id} className="hover:bg-gray-50 transition-colors group">
+                        <td className="p-4 sm:p-5">
+                          <div className="flex items-center gap-3 sm:gap-4">
+                            <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 group-hover:bg-gray-900 group-hover:text-white transition-all">
+                              <UserIcon size={18} />
+                            </div>
+                            <span className="font-black text-gray-900 text-base sm:text-lg">{p.firstName} {p.lastName}</span>
+                          </div>
+                        </td>
+                        <td className="p-4 sm:p-5 text-gray-500 font-bold text-sm font-mono">{p.cardNumber}</td>
+                        <td className="p-4 sm:p-5 text-center">
+                          <span className={`px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider ${p.status === 'Active' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-500'}`}>
+                            {p.status}
+                          </span>
+                        </td>
+                        <td className="p-4 sm:p-5 text-center font-bold text-gray-500 capitalize text-sm">{p.gender}</td>
+                        <td className="p-4 sm:p-5">
+                          <div className="flex justify-end gap-2 sm:gap-3">
+                            <button onClick={() => setSharingCase(p)} className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-2.5 bg-gray-100 text-gray-900 hover:bg-gray-200 rounded-xl transition-all font-bold text-[10px] sm:text-xs active:scale-95">
+                              <Share2Icon className="h-3 w-3 sm:h-4 sm:w-4" /> Share
+                            </button>
+
+                            <button onClick={() => setViewingPatient(p)} className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-2.5 bg-gray-100 text-gray-600 hover:bg-gray-200 rounded-xl transition-all font-bold text-[10px] sm:text-xs active:scale-95">
+                              <ActivityIcon className="h-3 w-3 sm:h-4 sm:w-4" /> History
+                            </button>
+                            <button onClick={() => handleConsultInit(p)} className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-2.5 bg-gray-900 text-white hover:bg-black rounded-xl transition-all font-bold shadow-sm shadow-black/10 text-[10px] sm:text-xs active:scale-95">
+                              <PlusIcon className="h-3 w-3 sm:h-4 sm:w-4" /> Consult
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-gray-100">
+                {filteredPatients.map(p => (
+                  <div key={p.id} className="p-4 sm:p-5 hover:bg-gray-50 transition-colors">
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
+                          <UserIcon size={20} />
+                        </div>
+                        <div>
+                          <h3 className="font-black text-gray-900 text-lg">{p.firstName} {p.lastName}</h3>
+                          <p className="text-gray-500 font-bold text-sm font-mono">{p.cardNumber}</p>
+                        </div>
+                      </div>
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${p.status === 'Active' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-500'}`}>
+                        {p.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 mb-4">
+                      <span className="font-bold text-gray-500 capitalize text-sm">{p.gender}</span>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button onClick={() => setSharingCase(p)} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-900 hover:bg-gray-200 rounded-xl transition-all font-bold text-xs active:scale-95">
+                        <Share2Icon className="h-4 w-4" /> Share
+                      </button>
+                      <button onClick={() => setViewingPatient(p)} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-600 hover:bg-gray-200 rounded-xl transition-all font-bold text-xs active:scale-95">
+                        <ActivityIcon className="h-4 w-4" /> History
+                      </button>
+                      <button onClick={() => handleConsultInit(p)} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-900 text-white hover:bg-black rounded-xl transition-all font-bold shadow-sm shadow-black/10 text-xs active:scale-95">
+                        <PlusIcon className="h-4 w-4" /> Consult
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
 
       {/* History Modal (Centered) */}
       {viewingPatient && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-gray-50 w-full max-w-[95vw] h-[90vh] rounded-2xl shadow-2xl flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden border border-white/20">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-gray-50 w-full max-w-[95vw] h-[95vh] sm:h-[90vh] rounded-2xl shadow-2xl flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden border border-white/20">
             {/* Header */}
-            <div className="p-8 bg-white border-b border-gray-100 flex justify-between items-center shrink-0">
-              <div className="flex items-center gap-5">
-                <div className="h-12 w-12 bg-gray-900 rounded-xl flex items-center justify-center text-white shadow-lg shadow-black/10">
-                  <ActivityIcon size={24} />
+            <div className="p-4 sm:p-8 bg-white border-b border-gray-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
+              <div className="flex items-center gap-3 sm:gap-5">
+                <div className="h-10 w-10 sm:h-12 sm:w-12 bg-gray-900 rounded-xl flex items-center justify-center text-white shadow-lg shadow-black/10">
+                  <ActivityIcon size={20} />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black text-gray-900 tracking-tight">{viewingPatient.firstName} {viewingPatient.lastName}</h2>
-                  <p className="text-gray-400 font-bold text-xs uppercase tracking-widest mt-0.5">Medical History Log · {viewingPatient.cardNumber}</p>
+                  <h2 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">{viewingPatient.firstName} {viewingPatient.lastName}</h2>
+                  <p className="text-gray-400 font-bold text-[10px] sm:text-xs uppercase tracking-widest mt-0.5">Medical History Log · {viewingPatient.cardNumber}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <button
                   onClick={() => setIsTransferModalOpen(true)}
-                  className="px-5 py-3 bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-900 rounded-xl transition-all font-black text-[10px] uppercase tracking-widest flex items-center gap-2 shadow-sm"
+                  className="px-3 sm:px-5 py-2 sm:py-3 bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-900 rounded-xl transition-all font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 sm:gap-2 shadow-sm"
                 >
-                  <ArrowLeftRight size={14} /> Transfer
+                  <ArrowLeftRight size={12} /> Transfer
                 </button>
                 <button
-                  onClick={() => {
-                    resetCertificateForm();
-                    setIsCertificateModalOpen(true);
-                  }}
-                  className="px-5 py-3 bg-gray-900 text-white rounded-xl transition-all font-black text-[10px] uppercase tracking-widest flex items-center gap-2 shadow-sm hover:bg-black shadow-black/10"
-                >
-                  <FileTextIcon size={14} /> Certificate
-                </button>
-                <div className="w-px h-8 bg-gray-100 mx-2"></div>
+                        onClick={() => {
+                          const meds = editingRecord?.medications || formData.medications;
+                          setCertificateData({
+                            type: 'Medical Certificate',
+                            startDate: new Date().toISOString().split('T')[0],
+                            endDate: new Date().toISOString().split('T')[0],
+                            diagnosis: '',
+                            recommendations: '',
+                            referralTo: '',
+                            restDays: 0,
+                            recordId: editingRecord?.id || '',
+                            medications: meds || []
+                          });
+                          setIsCertificateModalOpen(true);
+                        }}
+                        className="px-3 sm:px-5 py-2 sm:py-3 bg-gray-900 text-white rounded-xl transition-all font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 sm:gap-2 shadow-sm hover:bg-black shadow-black/10"
+                      >
+                        <FileTextIcon size={12} /> Certificate
+                      </button>
+                <div className="w-px h-6 sm:h-8 bg-gray-100 mx-1 sm:mx-2"></div>
                 <button
                   type="button"
                   onClick={() => { setViewingPatient(null); setActiveHistoryTab("records"); }}
-                  className="h-10 w-10 bg-gray-50 hover:bg-gray-100 text-gray-400 rounded-full flex items-center justify-center transition-all"
+                  className="h-9 w-9 sm:h-10 sm:w-10 bg-gray-50 hover:bg-gray-100 text-gray-400 rounded-full flex items-center justify-center transition-all"
                 >
-                  <XIcon size={20} />
+                  <XIcon size={18} />
                 </button>
               </div>
             </div>
 
             {/* Tab Switcher */}
-            <div className="px-8 bg-white border-b border-gray-100 flex gap-8 shrink-0">
+            <div className="px-4 sm:px-8 bg-white border-b border-gray-100 flex flex-wrap gap-4 sm:gap-8 shrink-0 overflow-x-auto">
               <button
                 onClick={() => setActiveHistoryTab("records")}
-                className={`py-4 text-xs font-black uppercase tracking-widest transition-all border-b-2 ${activeHistoryTab === 'records' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
+                className={`py-3 sm:py-4 text-[10px] sm:text-xs font-black uppercase tracking-widest transition-all border-b-2 whitespace-nowrap ${activeHistoryTab === 'records' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
               >
                 Clinical Visits
               </button>
               <button
                 onClick={() => setActiveHistoryTab("intake")}
-                className={`py-4 text-xs font-black uppercase tracking-widest transition-all border-b-2 ${activeHistoryTab === 'intake' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
+                className={`py-3 sm:py-4 text-[10px] sm:text-xs font-black uppercase tracking-widest transition-all border-b-2 whitespace-nowrap ${activeHistoryTab === 'intake' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
               >
                 Detailed Intake Profile
               </button>
               <button
                 onClick={() => setActiveHistoryTab("lab")}
-                className={`py-4 text-xs font-black uppercase tracking-widest transition-all border-b-2 flex items-center gap-2 ${activeHistoryTab === 'lab' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
+                className={`py-3 sm:py-4 text-[10px] sm:text-xs font-black uppercase tracking-widest transition-all border-b-2 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${activeHistoryTab === 'lab' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
               >
-                <FlaskConical size={13} /> Lab Results
+                <FlaskConical size={11} /> Lab Results
                 {patientLabResults.filter(r => !r.isViewedByDoctor).length > 0 && (
-                  <span className="bg-gray-900 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">{patientLabResults.filter(r => !r.isViewedByDoctor).length}</span>
+                  <span className="bg-gray-900 text-white text-[8px] sm:text-[9px] font-black px-1.5 py-0.5 rounded-full">{patientLabResults.filter(r => !r.isViewedByDoctor).length}</span>
                 )}
               </button>
             </div>
 
             {/* Content Area */}
-            <div className="flex-1 overflow-y-auto p-8 space-y-8 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 sm:space-y-8 custom-scrollbar">
               {activeHistoryTab === "lab" && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                   {loadingLabResults ? (
@@ -2137,7 +2196,21 @@ function AssignedPatientsPage() {
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
-                        onClick={() => setIsCertificateModalOpen(true)}
+                        onClick={() => {
+                          const meds = editingRecord?.medications || formData.medications;
+                          setCertificateData({
+                            type: 'Medical Certificate',
+                            startDate: new Date().toISOString().split('T')[0],
+                            endDate: new Date().toISOString().split('T')[0],
+                            diagnosis: '',
+                            recommendations: '',
+                            referralTo: '',
+                            restDays: 0,
+                            recordId: editingRecord?.id || '',
+                            medications: meds || []
+                          });
+                          setIsCertificateModalOpen(true);
+                        }}
                         className="px-4 py-2 bg-gray-50 hover:bg-gray-100 text-gray-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 border border-gray-100"
                       >
                         <FileTextIcon size={14} /> Medical Certificate

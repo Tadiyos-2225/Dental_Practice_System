@@ -100,7 +100,6 @@ export default function LabPage() {
   // ── submit result ──────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.files || form.files.length === 0) return toast.error("Please attach at least one lab report file");
     setSubmitting(true);
     const fd = new FormData();
     fd.append("recordId", form.recordId);
@@ -108,7 +107,9 @@ export default function LabPage() {
     fd.append("testName", form.testName);
     fd.append("result", form.result);
     fd.append("laboratoryName", form.labName);
-    form.files.forEach(f => fd.append("files", f));
+    if (form.files && form.files.length > 0) {
+      form.files.forEach(f => fd.append("files", f));
+    }
     try {
       const res = await authFetch(`${BASE_API_URL}/lab`, { method: "POST", body: fd });
       if (!res.ok) throw new Error();
@@ -482,13 +483,13 @@ export default function LabPage() {
               {/* File upload */}
               <div className="relative border-2 border-dashed border-gray-200 rounded-xl p-6 text-center hover:border-red hover:bg-red/5 transition-all cursor-pointer">
                 <input
-                  type="file" multiple required
+                  type="file" multiple
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   onChange={e => setForm({ ...form, files: Array.from(e.target.files ?? []) })}
                 />
                 <UploadCloud className="h-8 w-8 text-gray-400 mx-auto mb-2" />
                 <p className="text-sm font-bold text-gray-500">
-                  {form.files.length > 0 ? `${form.files.length} file(s) selected` : "Attach Lab Report(s) (PDF / Image)"}
+                  {form.files.length > 0 ? `${form.files.length} file(s) selected` : "Attach Lab Report(s) (PDF / Image) — Optional"}
                 </p>
               </div>
 

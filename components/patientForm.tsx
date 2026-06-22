@@ -140,6 +140,7 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
     medicalHistory:   initialData?.medicalHistory   ?? "",
     dentalHistory:    initialData?.dentalHistory    ?? "",
     assignedDoctorId: initialData?.assignedDoctor?.id ?? "",
+    status:           initialData?.status           ?? "New",
     intake: { ...defaultIntake, ...(initialData?.intake || {}) },
   });
 
@@ -163,6 +164,7 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
       medicalHistory:   initialData.medicalHistory   ?? "",
       dentalHistory:    initialData.dentalHistory    ?? "",
       assignedDoctorId: initialData.assignedDoctor?.id ?? "",
+      status:           initialData.status           ?? "New",
       intake: { ...prev.intake, ...(initialData.intake || {}) },
     }));
   }, [initialData]);
@@ -207,6 +209,7 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
               medicalHistory:   p.medicalHistory   ?? "",
               dentalHistory:    p.dentalHistory    ?? "",
               assignedDoctorId: p.assignedDoctor?.id ?? "",
+              status:           p.status           ?? "New",
             }));
           }
 
@@ -416,6 +419,21 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
                   >
                     <option>Male</option>
                     <option>Female</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Status</label>
+                  <select
+                    name="status"
+                    value={formData.status}
+                    onChange={handleInputChange}
+                    className="border-2 border-slate-100 p-4 rounded-2xl bg-white text-sm font-bold outline-none focus:border-red-500 transition-all"
+                  >
+                    <option>New</option>
+                    <option>Seen</option>
+                    <option>Completed</option>
+                    <option>In Treatment</option>
+                    <option>Follow-up Required</option>
                   </select>
                 </div>
               </div>

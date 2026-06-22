@@ -179,6 +179,24 @@ export default function Odontogram({ data, onChange, readonly = false }: Odontog
   const handleToothClick = (ada: number) => {
     if (readonly) return
     if (isChild && !CHILD_ADA_NAMES[ada]) return
+    
+    // If a paint status is active, apply it immediately to the clicked tooth
+    if (onChange && activeStatus !== 'Healthy') {
+      const fdi = isChild ? CHILD_ADA_TO_FDI[ada] : ADA_TO_FDI[ada]
+      if (!fdi) return
+      const newData = { ...data }
+      newData[fdi.toString()] = activeStatus
+      onChange(newData)
+    } else if (onChange && activeStatus === 'Healthy') {
+      // If Healthy is selected, clear the status
+      const fdi = isChild ? CHILD_ADA_TO_FDI[ada] : ADA_TO_FDI[ada]
+      if (!fdi) return
+      const newData = { ...data }
+      delete newData[fdi.toString()]
+      onChange(newData)
+    }
+    
+    // Still set as active tooth for detailed controls
     setActiveTooth(ada)
   }
 

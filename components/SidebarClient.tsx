@@ -70,7 +70,7 @@ export default function SidebarClient({
     { name: "Dashboard", href: "/", icon: <Home size={20} /> }, // All roles
     { name: "Services", href: "/services", icon: <Layers size={20} />, roles: ["Admin", "Super_admin"] },
     { name: "Patients", href: "/patients", icon: <User size={20} />, roles: ["Admin", "Super_admin", "Reception", "Doctor", "Lab Technician"] }, // All roles
-  { name: "Appointments", href: "/appointments", icon: <Calendar size={20} />, roles: ["Admin", "Super_admin", "Reception", "Doctor"] }, // All roles
+  { name: "Appointments", href: "/appointments", icon: <Calendar size={20} />, roles: ["Admin", "Super_admin", "Reception", "Doctor","Cashier"] }, // All roles
     { name: "Waiting Room", href: "/waiting-room", icon: <Clock size={20} />, roles: ["Admin", "Super_admin", "Reception", "Doctor"] }, // All roles
     { name: "Case Review", href: "/case-review", icon: <MessageSquareIcon size={20} />, roles: ["Admin", "Super_admin", "Doctor", "Lab Technician"] },
     { name: "Lab", href: "/lab", icon: <FlaskConical size={20} />, roles: ["Admin", "Super_admin", "Lab Technician"] },
