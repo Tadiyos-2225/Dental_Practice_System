@@ -16,6 +16,9 @@ interface Report {
   remainingBalance: number;
   discount: number;
   method: string;
+  cashPaid: number;
+  bankPaid: number;
+  creditPaid: number;
   bankName?: string | null;
   ftNumber?: string | null;
   companyName?: string | null;
@@ -37,6 +40,7 @@ export default function ReportsPage() {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summary, setSummary] = useState<{
     totals: { totalPaid: number; count: number };
+    methodBreakdown?: { method: string; totalPaid: number }[];
     daily: { date: string; totalPaid: number; count: number }[];
     payments: { id: string; patientName: string; serviceName: string; amountPaid: number; method: string; bankName: string | null; ftNumber: string | null; companyName: string | null; note: string | null; createdAt: string }[];
     meta: { startDate: string; endDate: string };
@@ -72,6 +76,9 @@ export default function ReportsPage() {
           amountPaid: Number(r.amountPaid ?? 0),
           remainingBalance: Number(r.remainingBalance ?? 0),
           discount: Number(r.discount ?? 0),
+          cashPaid: Number(r.cashPaid ?? 0),
+          bankPaid: Number(r.bankPaid ?? 0),
+          creditPaid: Number(r.creditPaid ?? 0),
           cardNumber: r.cardNumber || "—",
         }))
         : [];
@@ -132,7 +139,10 @@ export default function ReportsPage() {
       Service: r.serviceName,
       "Payment Status": r.paymentStatus,
       Total: r.serviceCost,
-      Paid: r.amountPaid,
+      "Total Paid": r.amountPaid,
+      "Cash Paid": r.cashPaid,
+      "Bank Paid": r.bankPaid,
+      "Credit Paid": r.creditPaid,
       Balance: r.remainingBalance,
       Discount: r.discount,
       Method: r.method,
@@ -273,6 +283,26 @@ export default function ReportsPage() {
                 <p className="text-sm font-black">{new Date(summary.meta.endDate).toLocaleDateString()}</p>
               </div>
             </div>
+            {summary.methodBreakdown && summary.methodBreakdown.length > 0 && (
+              <div className="overflow-x-auto mb-6">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-black/85 text-white">
+                    <tr>
+                      <th className="p-3 font-bold">Payment Method</th>
+                      <th className="p-3 font-bold">Total Paid</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.methodBreakdown.map(mb => (
+                      <tr key={mb.method} className="border-b border-gray-50">
+                        <td className="p-3 font-semibold">{mb.method}</td>
+                        <td className="p-3 font-bold text-brand-blue">{formatCurrency(mb.totalPaid)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="overflow-x-auto mb-6">
               <table className="w-full text-sm text-left">
                 <thead className="bg-black/85 text-white">
@@ -337,7 +367,10 @@ export default function ReportsPage() {
                   <th className="p-4 font-bold tracking-wide">Service</th>
                   <th className="p-4 font-bold tracking-wide">Payment Status</th>
                   <th className="p-4 font-bold tracking-wide">Total</th>
-                  <th className="p-4 font-bold tracking-wide">Paid</th>
+                  <th className="p-4 font-bold tracking-wide">Total Paid</th>
+                  <th className="p-4 font-bold tracking-wide">Cash</th>
+                  <th className="p-4 font-bold tracking-wide">Bank</th>
+                  <th className="p-4 font-bold tracking-wide">Credit</th>
                   <th className="p-4 font-bold tracking-wide">Remaining</th>
                   <th className="p-4 font-bold tracking-wide">Discount</th>
                   <th className="p-4 font-bold tracking-wide">Method</th>
@@ -365,6 +398,15 @@ export default function ReportsPage() {
                     </td>
                     <td className="p-4 font-bold text-brand-green">
                       {formatCurrency(r.amountPaid)}
+                    </td>
+                    <td className="p-4 font-medium text-gray-700">
+                      {formatCurrency(r.cashPaid)}
+                    </td>
+                    <td className="p-4 font-medium text-gray-700">
+                      {formatCurrency(r.bankPaid)}
+                    </td>
+                    <td className="p-4 font-medium text-gray-700">
+                      {formatCurrency(r.creditPaid)}
                     </td>
                     <td className="p-4 font-bold text-brand-red">
                       {formatCurrency(r.remainingBalance)}

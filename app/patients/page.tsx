@@ -364,6 +364,8 @@ export default function PatientsPage() {
             onChange={handleBulkUpload}
             disabled={isUploading}
           />
+          {currentUser?.role.name !== "Doctor" && (
+            <>
           <button
             onClick={() => document.getElementById("bulk-upload-input")?.click()}
             className="flex items-center gap-2 bg-brand-light text-brand-dark px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-bold hover:bg-gray-100 transition-all shadow-sm active:scale-95 disabled:opacity-50 flex-1 md:flex-none justify-center"
@@ -382,6 +384,8 @@ export default function PatientsPage() {
             <span className="hidden sm:inline">Add Patient</span>
             <span className="sm:hidden">Add</span>
           </button>
+          </>
+          )}
 
           {selectedIds.length > 0 && currentUser?.role.name === "Admin" && (
             <button

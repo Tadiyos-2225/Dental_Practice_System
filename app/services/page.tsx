@@ -20,6 +20,8 @@ interface Service {
   description: string;
   price: number;
   serviceType: ServiceType;
+  isPerUnit?: boolean;
+  unit?: string;
 }
 
 type TabKey = "All" | ServiceType;
@@ -47,6 +49,8 @@ export default function ServicesPage() {
 
   const [form, setForm] = useState<Partial<Service>>({
     name: "", description: "", price: 0, serviceType: "Treatment",
+    isPerUnit: false,
+    unit: "",
   });
 
   /* ── fetch ── */
@@ -172,7 +176,7 @@ export default function ServicesPage() {
         </div>
 
         <button
-          onClick={() => { setForm({ name: "", description: "", price: 0, serviceType: "Treatment" }); setShowForm(true); }}
+          onClick={() => { setForm({ name: "", description: "", price: 0, serviceType: "Treatment", isPerUnit: false, unit: "" }); setShowForm(true); }}
           className="flex items-center gap-2 bg-green text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
         >
           <Plus size={18} /> Add Service
@@ -295,32 +299,53 @@ export default function ServicesPage() {
                 onChange={e => setForm({ ...form, price: parseFloat(e.target.value) })}
               />
 
-              {/* Service Type */}
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Service Type *</label>
-                <div className="grid grid-cols-2 gap-3">
-                  {(["Treatment", "Lab"] as ServiceType[]).map(type => {
-                    const badge = TYPE_BADGE[type];
-                    const selected = form.serviceType === type;
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => setForm({ ...form, serviceType: type })}
-                        className={`flex items-center justify-center gap-2 py-3 rounded-xl border-2 text-sm font-bold transition-all ${
-                          selected
-                            ? type === "Lab"
-                              ? "border-purple-500 bg-purple-50 text-purple-700"
-                              : "border-blue-500 bg-blue-50 text-blue-700"
-                            : "border-gray-100 text-gray-400 hover:border-gray-200"
-                        }`}
-                      >
-                        {badge.icon} {type}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+               {/* Service Type */}
+               <div>
+                 <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Service Type *</label>
+                 <div className="grid grid-cols-2 gap-3">
+                   {(["Treatment", "Lab"] as ServiceType[]).map(type => {
+                     const badge = TYPE_BADGE[type];
+                     const selected = form.serviceType === type;
+                     return (
+                       <button
+                         key={type}
+                         type="button"
+                         onClick={() => setForm({ ...form, serviceType: type })}
+                         className={`flex items-center justify-center gap-2 py-3 rounded-xl border-2 text-sm font-bold transition-all ${
+                           selected
+                             ? type === "Lab"
+                               ? "border-purple-500 bg-purple-50 text-purple-700"
+                               : "border-blue-500 bg-blue-50 text-blue-700"
+                             : "border-gray-100 text-gray-400 hover:border-gray-200"
+                         }`}
+                       >
+                         {badge.icon} {type}
+                       </button>
+                     );
+                   })}
+                 </div>
+               </div>
+
+               <div className="flex items-center gap-2">
+                 <input
+                   type="checkbox"
+                   id="isPerUnit"
+                   checked={!!form.isPerUnit}
+                   onChange={e => setForm({ ...form, isPerUnit: e.target.checked })}
+                   className="h-4 w-4"
+                 />
+                 <label htmlFor="isPerUnit" className="text-xs font-bold text-gray-700 uppercase tracking-wider cursor-pointer">
+                   Per-unit pricing (e.g., per tooth)
+                 </label>
+               </div>
+
+               {form.isPerUnit && (
+                 <Input
+                   placeholder="Unit name (e.g., tooth, implant)"
+                   value={form.unit || ""}
+                   onChange={e => setForm({ ...form, unit: e.target.value })}
+                 />
+               )}
             </div>
 
             <div className="flex justify-end gap-3 mt-6">

@@ -99,6 +99,21 @@ interface Appointment {
   service?: { id: number; name: string; };
   duration?: number;
 }
+interface MedicalCertificate {
+  id: string;
+  type:  "Medical Fitness" | "Sick Leave" | "Referral" | "Prescription";
+  medications?: { drug: string; dosage: string }[];
+  startDate?: string;
+  endDate?: string;
+  diagnosis?: string;
+  recommendations?: string;
+  referralTo?: string;
+  restDays?: number;
+  patient?: any;
+  doctor?: any;
+  createdAt: string;
+  updatedAt: string;
+}
 interface PatientIntake {
   preferredName?: string; maritalStatus?: string; reasonForVisit?: string;
   homePhone?: string; workPhone?: string; cellPhone?: string;
@@ -197,8 +212,23 @@ export default function PatientViewPage() {
   const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [intake, setIntake] = useState<PatientIntake | null>(null);
   const [labResults, setLabResults] = useState<LabResult[]>([]);
+  const [certificates, setCertificates] = useState<MedicalCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
+  
+  // Certificate modal state
+  const [showCertModal, setShowCertModal] = useState(false);
+  const [editingCert, setEditingCert] = useState<MedicalCertificate | null>(null);
+  const [certForm, setCertForm] = useState({
+    type: "Medical Fitness" as MedicalCertificate["type"],
+    startDate: "",
+    endDate: "",
+    diagnosis: "",
+    recommendations: "",
+    referralTo: "",
+    restDays: 0,
+    medications: [] as { drug: string; dosage: string }[]
+  });
 
   // Reassign & Waiting Room state
   const [doctors, setDoctors] = useState<any[]>([]);
@@ -206,6 +236,18 @@ export default function PatientViewPage() {
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const [isReassigning, setIsReassigning] = useState(false);
   const [isSendingToWaiting, setIsSendingToWaiting] = useState(false);
+
+  const fetchCertificates = useCallback(async () => {
+    try {
+      const res = await authFetch(`${BASE_API_URL}/certificates/patient/${patientId}`);
+      if (res.ok) {
+        const data = await res.json();
+        setCertificates(Array.isArray(data) ? data : []);
+      }
+    } catch (e) {
+      console.error("Failed to fetch certificates", e);
+    }
+  }, [patientId]);
 
   /* ── Data Fetch ── */
   useEffect(() => {
@@ -233,6 +275,8 @@ export default function PatientViewPage() {
           const ld = await lRes.json();
           setLabResults(Array.isArray(ld) ? ld : []);
         }
+
+        await fetchCertificates();
 
       } catch (e: any) {
         toast.error(e.message || "Failed to load patient");
@@ -320,6 +364,209 @@ export default function PatientViewPage() {
     } finally {
       setIsSendingToWaiting(false);
     }
+  };
+  
+  /* ── Certificate Helpers ── */
+  const openNewCert = () => {
+    const today = new Date().toISOString().split('T')[0];
+    setCertForm({
+      type: "Sick Leave",
+      startDate: today,
+      endDate: today,
+      diagnosis: "",
+      recommendations: "",
+      referralTo: "",
+      restDays: 0,
+      medications: []
+    });
+    setEditingCert(null);
+    setShowCertModal(true);
+  };
+  
+  const openEditCert = (cert: MedicalCertificate) => {
+    setCertForm({
+      type: cert.type,
+      startDate: cert.startDate || "",
+      endDate: cert.endDate || "",
+      diagnosis: cert.diagnosis || "",
+      recommendations: cert.recommendations || "",
+      referralTo: cert.referralTo || "",
+      restDays: cert.restDays || 0,
+      medications: cert.medications || []
+    });
+    setEditingCert(cert);
+    setShowCertModal(true);
+  };
+  
+  const handleSaveCert = async () => {
+    try {
+      // Get current user ID from localStorage
+      const storedUser = localStorage.getItem("user");
+      const userId = storedUser ? JSON.parse(storedUser)?.id : null;
+      
+      if (!userId) {
+        toast.error("No user found");
+        return;
+      }
+      
+      const data = {
+        ...certForm,
+        patientId,
+        doctorId: userId,
+      };
+      
+      if (editingCert) {
+        const res = await authFetch(`${BASE_API_URL}/certificates/${editingCert.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!res.ok) throw new Error("Failed to update certificate");
+        toast.success("Certificate updated!");
+      } else {
+        const res = await authFetch(`${BASE_API_URL}/certificates`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!res.ok) throw new Error("Failed to create certificate");
+        toast.success("Certificate created!");
+      }
+      
+      setShowCertModal(false);
+      await fetchCertificates();
+    } catch (e: any) {
+      toast.error(e.message || "Failed to save certificate");
+    }
+  };
+  
+  const handleDeleteCert = async (certId: string) => {
+    if (!confirm("Delete this certificate? This cannot be undone.")) return;
+    
+    try {
+      const res = await authFetch(`${BASE_API_URL}/certificates/${certId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete certificate");
+      toast.success("Certificate deleted");
+      await fetchCertificates();
+    } catch (e: any) {
+      toast.error(e.message || "Failed to delete certificate");
+    }
+  };
+  
+  const handlePrintCert = (cert: MedicalCertificate) => {
+    const printWindow = window.open("", "_blank", "width=800,height=1100");
+    if (!printWindow) return;
+    
+    const content = `
+      <html>
+        <head>
+          <title>${cert.type} - ${patient?.firstName} ${patient?.lastName}</title>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+            body { font-family: 'Inter', sans-serif; padding: 40px; max-width: 800px; margin: auto; }
+            .header { text-align: center; border-bottom: 3px solid #A6192E; padding-bottom: 25px; margin-bottom: 40px; }
+            .cert-title { font-size: 32px; font-weight: 900; margin: 30px 0; text-transform: uppercase; letter-spacing: 3px; color: #A6192E; text-align: center; }
+            .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; margin-bottom: 40px; padding: 20px; background: #f7fafc; border-radius: 15px; border: 1px solid #e2e8f0; }
+            .field-row { display: flex; gap: 10px; font-size: 14px; }
+            .label { font-weight: 800; color: #718096; text-transform: uppercase; font-size: 11px; width: 120px; flex-shrink: 0; }
+            .value { font-weight: 700; color: #2d3748; }
+            .section-block { margin-bottom: 35px; }
+            .block-label { font-weight: 900; text-transform: uppercase; font-size: 11px; color: #718096; margin-bottom: 12px; letter-spacing: 1px; }
+            .block-content { padding: 18px; border-left: 5px solid #A6192E; background: #fff; font-weight: 600; font-size: 15px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border-radius: 0 8px 8px 0; min-height: 80px; border: 1px solid #e2e8f0; }
+            .med-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+            .med-table th, .med-table td { padding: 12px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+            .med-table th { color: #718096; text-transform: uppercase; font-size: 10px; font-weight: 900; }
+            .footer { margin-top: 80px; display: flex; justify-content: space-between; align-items: flex-end; }
+            .sig-block { text-align: center; }
+            .signature-line { border-top: 2px solid #2d3748; width: 220px; margin-bottom: 8px; }
+            .sig-label { font-size: 11px; font-weight: 900; text-transform: uppercase; color: #718096; }
+            @media print { body { padding: 0; } }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h2 class="clinic-name-am">ሰበን ልዩ የጥርስ ሕክምና</h2>
+            <h3 class="clinic-name-en">Seben Speciality Dental Clinic</h3>
+          </div>
+          <div class="cert-title">${cert.type}</div>
+          <div class="meta-grid">
+            <div class="field-row"><span class="label">Patient:</span> <span class="value">${patient?.firstName} ${patient?.lastName}</span></div>
+            <div class="field-row"><span class="label">Date:</span> <span class="value">${new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}</span></div>
+            <div class="field-row"><span class="label">Card No:</span> <span class="value">${patient?.cardNumber || 'N/A'}</span></div>
+            <div class="field-row"><span class="label">Age/Sex:</span> <span class="value">${[patient?.age ? patient.age + " Yrs" : null, patient?.gender].filter(Boolean).join(" / ") || 'N/A'}</span></div>
+          </div>
+          
+          ${cert.diagnosis ? `
+            <div class="section-block">
+              <div class="block-label">Clinical Diagnosis / Findings</div>
+              <div class="block-content">${cert.diagnosis}</div>
+            </div>
+          ` : ''}
+          
+          ${cert.recommendations ? `
+            <div class="section-block">
+              <div class="block-label">Doctor's Recommendations / Summary</div>
+              <div class="block-content">${cert.recommendations}</div>
+            </div>
+          ` : ''}
+          
+          ${cert.type === 'Referral' && cert.referralTo ? `
+            <div class="section-block">
+              <div class="block-label">Referred To</div>
+              <div class="block-content">Facility/Specialist: <strong>${cert.referralTo}</strong></div>
+            </div>
+          ` : ''}
+          
+          ${cert.type === 'Sick Leave' && cert.restDays ? `
+            <div class="section-block">
+              <div class="block-label">Rest Days</div>
+              <div class="block-content">${cert.restDays} day(s)${cert.startDate ? ` from ${new Date(cert.startDate).toLocaleDateString()}` : ''}${cert.endDate ? ` to ${new Date(cert.endDate).toLocaleDateString()}` : ''}</div>
+            </div>
+          ` : ''}
+          
+          ${cert.type === 'Prescription' && cert.medications && cert.medications.length > 0 ? `
+            <div class="section-block">
+              <div class="block-label">Prescribed Medications</div>
+              <table class="med-table">
+                <thead>
+                  <tr>
+                    <th style="text-align: left;">S.No</th>
+                    <th style="text-align: left;">Medicine / Drug</th>
+                    <th style="text-align: left;">Dosage Instructions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${cert.medications.map((m, i) => `
+                    <tr>
+                      <td>${i + 1}</td>
+                      <td style="font-weight: 700;">${m.drug}</td>
+                      <td>${m.dosage}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+          
+          <div class="footer">
+            <div class="sig-block">
+              <div class="signature-line"></div>
+              <div class="sig-label">Clinic Stamp</div>
+            </div>
+            <div class="sig-block">
+              <p style="margin-bottom: 20px; font-weight: 700; font-size: 14px;">${cert.doctor?.username || 'Attending Physician'}</p>
+              <div class="signature-line"></div>
+              <div class="sig-label">Medical Officer Signature</div>
+            </div>
+          </div>
+          <button onclick="window.print()" style="margin-top: 30px; padding: 12px 30px; background: #A6192E; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 800; text-transform: uppercase; font-size: 13px; box-shadow: 0 4px 12px rgba(237,33,39,0.3);">PRINT DOCUMENT</button>
+        </body>
+      </html>
+    `;
+    printWindow.document.write(content);
+    printWindow.document.close();
   };
 
   /* ── Loading / Error ── */
@@ -439,6 +686,7 @@ export default function PatientViewPage() {
             { id: "billing", label: "Billing", icon: <CreditCard size={14} /> },
             { id: "lab", label: "Lab & Files", icon: <FlaskConical size={14} /> },
             { id: "intake", label: "Intake Form", icon: <ClipboardList size={14} /> },
+            { id: "certificates", label: "Certificates", icon: <FileText size={14} /> },
           ].map(tab => (
             <button
               key={tab.id}
@@ -870,7 +1118,188 @@ export default function PatientViewPage() {
           </div>
         )}
 
+        {/* ═══════════════════════════════════════════════════════════ */}
+        {/*  TAB: CERTIFICATES                                         */}
+        {/* ═══════════════════════════════════════════════════════════ */}
+        {activeTab === "certificates" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-sm font-black uppercase tracking-[0.3em] flex items-center gap-3" style={{ color: C.primary }}>
+                <FileText size={18} style={{ color: C.accent }} />
+                Certificates & Referrals ({certificates.length})
+              </h2>
+              <ActionBtn
+                label="New Certificate"
+                icon={<FileText size={14} />}
+                onClick={openNewCert}
+                bg={C.primary}
+              />
+            </div>
+            
+            {certificates.length === 0 ? (
+              <div className="bg-white rounded-[32px] border border-slate-100 p-16">
+                <EmptyState icon={<FileText size={36} />} message="No certificates found for this patient" />
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {certificates.map(cert => (
+                  <div key={cert.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 relative">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <span className="px-3 py-1 bg-gray-100 text-gray-700 rounded-lg text-[10px] font-black uppercase tracking-widest mr-3">
+                          {cert.type}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                          {fmtDateTime(cert.createdAt)}
+                        </span>
+                      </div>
+                      <div className="flex gap-2">
+                        <button onClick={() => openEditCert(cert)} className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors">
+                          <Edit size={14} />
+                        </button>
+                        <button onClick={() => handlePrintCert(cert)} className="p-2 text-slate-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                          <Printer size={14} />
+                        </button>
+                        <button onClick={() => handleDeleteCert(cert.id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                          <XCircle size={14} />
+                        </button>
+                      </div>
+                    </div>
+                    {cert.diagnosis && <RecordField label="Diagnosis" value={cert.diagnosis} />}
+                    {cert.recommendations && (
+                      <div className="mt-3">
+                        <RecordField label="Recommendations" value={cert.recommendations} />
+                      </div>
+                    )}
+                    {cert.type === "Sick Leave" && cert.restDays ? (
+                      <div className="mt-3">
+                        <RecordField label="Rest Days" value={`${cert.restDays} days (${cert.startDate} to ${cert.endDate})`} />
+                      </div>
+                    ) : null}
+                    {cert.type === "Referral" && cert.referralTo ? (
+                      <div className="mt-3">
+                        <RecordField label="Referred To" value={cert.referralTo} />
+                      </div>
+                    ) : null}
+                    {cert.medications && cert.medications.length > 0 && (
+                      <div className="mt-3">
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Prescribed Medications</p>
+                        <ul className="list-disc pl-4 text-sm font-bold text-slate-600">
+                          {cert.medications.map((m, i) => <li key={i}>{m.drug} - {m.dosage}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
       </div>{/* end main content */}
+
+      {/* ── Certificate Modal ── */}
+      {showCertModal && (
+        <div className="no-print fixed inset-0 bg-black/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-2xl shadow-xl max-h-[90vh] flex flex-col">
+            <h3 className="text-xl font-black text-gray-900 mb-2">{editingCert ? "Update" : "New"} Certificate</h3>
+            
+            <div className="flex-1 overflow-y-auto pr-2 space-y-4">
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Type</label>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {(['Medical Fitness', 'Referral', 'Prescription', 'Sick Leave'] as const).map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setCertForm({ ...certForm, type: t })}
+                      className={`py-2 px-1 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${certForm.type === t ? 'bg-gray-900 text-white border-gray-900 shadow-lg shadow-black/10' : 'bg-gray-50 text-gray-400 border-gray-100 hover:border-gray-200'}`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Diagnosis</label>
+                <textarea
+                  value={certForm.diagnosis}
+                  onChange={e => setCertForm({...certForm, diagnosis: e.target.value})}
+                  className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 min-h-[80px]"
+                />
+              </div>
+
+              {certForm.type === "Referral" && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Referred To</label>
+                  <input
+                    type="text"
+                    value={certForm.referralTo}
+                    onChange={e => setCertForm({...certForm, referralTo: e.target.value})}
+                    className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </div>
+              )}
+
+              {certForm.type === "Sick Leave" && (
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Rest Days</label>
+                    <input
+                      type="number"
+                      value={certForm.restDays}
+                      onChange={e => setCertForm({...certForm, restDays: parseInt(e.target.value) || 0})}
+                      className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Start Date</label>
+                    <input
+                      type="date"
+                      value={certForm.startDate}
+                      onChange={e => setCertForm({...certForm, startDate: e.target.value})}
+                      className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">End Date</label>
+                    <input
+                      type="date"
+                      value={certForm.endDate}
+                      onChange={e => setCertForm({...certForm, endDate: e.target.value})}
+                      className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Recommendations</label>
+                <textarea
+                  value={certForm.recommendations}
+                  onChange={e => setCertForm({...certForm, recommendations: e.target.value})}
+                  className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/10 min-h-[80px]"
+                />
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <button
+                onClick={() => setShowCertModal(false)}
+                className="px-5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-500 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveCert}
+                className="px-5 py-2.5 bg-black hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg"
+              >
+                Save Certificate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Reassign Doctor Modal ── */}
       {showReassignModal && (

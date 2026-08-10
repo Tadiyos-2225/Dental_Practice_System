@@ -24,12 +24,15 @@ interface Patient {
   lastName: string;
   fullName?: string;
   cardNumber: string;
+  phoneNumber?: string;
 }
 
 interface Service {
   id: number;
   name: string;
   price: number;
+  isPerUnit?: boolean;
+  unit?: string;
 }
 
 interface Payment {
@@ -61,6 +64,14 @@ interface Payment {
   companyName: string | null;
   note: string | null;
   createdAt: string;
+  splits?: {
+    amountPaid: number;
+    method: string;
+    bankName: string | null;
+    ftNumber: string | null;
+    companyName: string | null;
+    note: string | null;
+  }[];
 }
 
 interface PendingServiceData {
@@ -70,6 +81,8 @@ interface PendingServiceData {
   dueBalance: number;
   paidBalance: number;
   paymentStatus: string;
+  isPerUnit?: boolean;
+  unit?: string;
 }
 
 interface PendingService {
@@ -120,7 +133,10 @@ export default function PaymentPage() {
 
   // ── Regular payment form state ──
   const [patientId, setPatientId] = useState("");
+  const [patientSearch, setPatientSearch] = useState("");
+  const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const [serviceId, setServiceId] = useState("");
+  const [quantity, setQuantity] = useState<number>(1);
   const [amountPaid, setAmountPaid] = useState<number>(0);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [method, setMethod] = useState("Cash");
@@ -131,7 +147,10 @@ export default function PaymentPage() {
 
   // ── Pending payment form state (SEPARATE from regular form) ──
   const [pendingPatientId, setPendingPatientId] = useState("");
+  const [pendingPatientSearch, setPendingPatientSearch] = useState("");
+  const [showPendingPatientDropdown, setShowPendingPatientDropdown] = useState(false);
   const [pendingServiceId, setPendingServiceId] = useState("");
+  const [pendingQuantity, setPendingQuantity] = useState<number>(1);
   const [pendingAmountPaid, setPendingAmountPaid] = useState<number>(0);
   const [pendingDiscountAmount, setPendingDiscountAmount] = useState<number>(0);
   const [pendingMethod, setPendingMethod] = useState("Cash");
@@ -163,6 +182,25 @@ export default function PaymentPage() {
       month: "short",
       day: "numeric",
     });
+  // Filter patients by search query
+  const filterPatients = (query: string) => {
+    if (!query) return patients;
+    const lowerQ = query.toLowerCase();
+    return patients.filter(p =>
+      `${p.firstName} ${p.lastName}`.toLowerCase().includes(lowerQ) ||
+      (p.cardNumber && String(p.cardNumber).includes(lowerQ)) ||
+      (p.phoneNumber && String(p.phoneNumber).includes(lowerQ))
+    );
+  };
+
+  const filteredPatients = filterPatients(patientSearch);
+  const filteredPendingPatients = filterPatients(pendingPatientSearch);
+
+  // Helper to get selected service details
+  const selectedService = services.find(s => s.id.toString() === serviceId);
+  const selectedPendingService = pendingRequestedServices.find(
+    (ps) => ps.service.id.toString() === pendingServiceId
+  );
 
   // ------------------ Fetching ------------------
   const fetchTotals = useCallback(async () => {
@@ -216,10 +254,21 @@ export default function PaymentPage() {
         setPayments(sanitizedPayments);
         setCurrentPage(1);
 
-        const totalsPerPatient: PatientTotals = {};
+        // Group by requestedService to get latest remaining balance for each service
+        const latestRemainingPerService: { [serviceId: number]: { patientId: string; balance: number } } = {};
         sanitizedPayments.forEach((p) => {
-          totalsPerPatient[p.patient.id] =
-            (totalsPerPatient[p.patient.id] || 0) + p.remainingBalance;
+          const reqServId = p.requestedService?.id || Number(p.id);
+          if (!(reqServId in latestRemainingPerService)) {
+            latestRemainingPerService[reqServId] = {
+              patientId: p.patient.id,
+              balance: p.remainingBalance,
+            };
+          }
+        });
+
+        const totalsPerPatient: PatientTotals = {};
+        Object.values(latestRemainingPerService).forEach(({ patientId, balance }) => {
+          totalsPerPatient[patientId] = (totalsPerPatient[patientId] || 0) + balance;
         });
         setPatientTotals(totalsPerPatient);
 
@@ -263,6 +312,8 @@ export default function PaymentPage() {
                 dueBalance: Math.max(dueBalance, 0),
                 paidBalance,
                 paymentStatus: s.payment_status || "Unpaid",
+                isPerUnit: s.baseService?.isPerUnit,
+                unit: s.baseService?.unit,
               },
               doctor: record.doctor,
               createdAt: record.createdAt,
@@ -298,7 +349,9 @@ export default function PaymentPage() {
         const found = services.find(s => s.name.toLowerCase() === qService.toLowerCase());
         if (found) {
           setServiceId(found.id.toString());
-          setAmountPaid(found.price);
+          const qty = found.isPerUnit ? 1 : 1;
+          setQuantity(qty);
+          setAmountPaid(found.price * qty);
         }
       }
     }
@@ -319,6 +372,21 @@ export default function PaymentPage() {
     setPendingAmountPaid(0);
     setPendingDiscountAmount(0);
   }, [pendingPatientId, fetchPendingRequestedServices]);
+
+  useEffect(() => {
+    if (selectedService && selectedService.isPerUnit) {
+      const qty = quantity || 1;
+      const newTotal = selectedService.price * qty;
+      setAmountPaid(newTotal);
+    }
+  }, [quantity, selectedService]);
+
+  useEffect(() => {
+    if (selectedPendingService && selectedPendingService.service.isPerUnit) {
+      const qty = pendingQuantity || 1;
+      setPendingAmountPaid(selectedPendingService.service.price * qty);
+    }
+  }, [pendingQuantity, selectedPendingService]);
 
   // ------------------ Handlers ------------------
 
@@ -342,15 +410,17 @@ export default function PaymentPage() {
         ftNumber: method === "Bank" ? ftNumber : null,
         companyName: method === "Credit" ? companyName : null,
         note: method === "Credit" ? note : null,
+        quantity,
         ...(discountAmount > 0 && { discount: discountAmount }),
       });
       toast.success(
         `✅ Payment recorded. Patient total unpaid: Birr ${Number(
-          res.data.totalRemainingBalanceForPatient
+          res.data.totalRemainingBalance ?? res.data.totalRemainingBalanceForPatient ?? 0
         ).toFixed(2)}`
       );
       setPatientId("");
       setServiceId("");
+      setQuantity(1);
       setAmountPaid(0);
       setDiscountAmount(0);
       setBankName("");
@@ -376,7 +446,7 @@ export default function PaymentPage() {
 
     setIsPendingSubmitting(true);
     try {
-      await api.post(PAYMENT_API_URL, {
+      const res = await api.post(PAYMENT_API_URL, {
         patientId: pendingPatientId,
         requestedServiceId: Number(pendingServiceId),
         amountPaid: pendingAmountPaid,
@@ -385,10 +455,16 @@ export default function PaymentPage() {
         ftNumber: pendingMethod === "Bank" ? pendingFtNumber : null,
         companyName: pendingMethod === "Credit" ? pendingCompanyName : null,
         note: pendingMethod === "Credit" ? pendingNote : null,
+        quantity: pendingQuantity,
         ...(pendingDiscountAmount > 0 && { discount: pendingDiscountAmount }),
       });
-      toast.success("✅ Pending service payment recorded");
+      toast.success(
+        `✅ Pending service payment recorded. Patient total unpaid: Birr ${Number(
+          res.data.totalRemainingBalance ?? res.data.totalRemainingBalanceForPatient ?? 0
+        ).toFixed(2)}`
+      );
       setPendingServiceId("");
+      setPendingQuantity(1);
       setPendingAmountPaid(0);
       setPendingDiscountAmount(0);
       setPendingBankName("");
@@ -423,7 +499,7 @@ export default function PaymentPage() {
                 const res = await api.delete(`${PAYMENT_API_URL}/${id}`);
                 toast.success(
                   `Payment deleted. Patient total unpaid: Birr ${Number(
-                    res.data.totalRemainingBalanceForPatient
+                    res.data.totalRemainingBalance ?? res.data.totalRemainingBalanceForPatient ?? 0
                   ).toFixed(2)}`
                 );
                 fetchPayments(searchQuery);
@@ -560,10 +636,6 @@ export default function PaymentPage() {
     });
   };
 
-  // Find currently selected pending service details
-  const selectedPendingService = pendingRequestedServices.find(
-    (ps) => ps.service.id.toString() === pendingServiceId
-  );
 
   return (
     <div className="p-4 md:p-6 bg-gray-50 min-h-screen">
@@ -602,7 +674,7 @@ export default function PaymentPage() {
         <div className="flex items-center flex-1 min-w-[300px]">
           <input
             type="text"
-            placeholder="Search by patient name or ID..."
+            placeholder="Search by patient name, card number, or phone..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
@@ -634,26 +706,73 @@ export default function PaymentPage() {
           <Calendar className="text-brand-green" size={20} /> Record New Payment
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <select
-            value={patientId}
-            onChange={(e) => setPatientId(e.target.value)}
-            className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
-            disabled={isSubmitting || isLoading || !auxDataLoaded}
-            required
-          >
-            <option value="">
-              {isLoading ? "Loading Patients..." : "Select Patient *"}
-            </option>
-            {patients.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.fullName || `${p.firstName} ${p.lastName}`}
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Search patient by name, card, or phone *"
+              value={
+                patientId
+                  ? patients.find(p => p.id === patientId)?.fullName ||
+                    `${patients.find(p => p.id === patientId)?.firstName} ${
+                      patients.find(p => p.id === patientId)?.lastName
+                    }`
+                  : patientSearch
+              }
+              onFocus={() => setShowPatientDropdown(true)}
+              onChange={(e) => {
+                setPatientSearch(e.target.value);
+                setPatientId("");
+                setShowPatientDropdown(true);
+              }}
+              onBlur={() => setTimeout(() => setShowPatientDropdown(false), 200)}
+              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all w-full"
+              disabled={isSubmitting || isLoading || !auxDataLoaded}
+            />
+            {showPatientDropdown && (
+              <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-gray-100 rounded-xl shadow-lg max-h-60 overflow-y-auto">
+                {filteredPatients.length === 0 ? (
+                  <div className="p-3 text-sm text-gray-500">No patients found</div>
+                ) : (
+                  filteredPatients.map((p) => (
+                    <div
+                      key={p.id}
+                      onClick={() => {
+                        setPatientId(p.id);
+                        setPatientSearch("");
+                        setShowPatientDropdown(false);
+                      }}
+                      className="p-3 hover:bg-gray-50 cursor-pointer text-sm"
+                    >
+                      <div className="font-medium">
+                        {p.fullName || `${p.firstName} ${p.lastName}`}
+                      </div>
+                      {p.cardNumber && (
+                        <div className="text-xs text-gray-500">Card: {p.cardNumber}</div>
+                      )}
+                      {p.phoneNumber && (
+                        <div className="text-xs text-gray-500">Phone: {p.phoneNumber}</div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
 
           <select
             value={serviceId}
-            onChange={(e) => setServiceId(e.target.value)}
+            onChange={(e) => {
+              const s = services.find(sv => sv.id.toString() === e.target.value);
+              setServiceId(e.target.value);
+              if (s) {
+                if (s.isPerUnit) {
+                  setQuantity(1);
+                  setAmountPaid(s.price);
+                } else {
+                  setAmountPaid(s.price);
+                }
+              }
+            }}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isSubmitting || isLoading || !auxDataLoaded}
             required
@@ -663,10 +782,24 @@ export default function PaymentPage() {
             </option>
             {services.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name} (Birr {s.price.toFixed(2)})
+                {s.name} {s.isPerUnit ? `(per ${s.unit || 'unit'})` : ""} (Birr {s.price.toFixed(2)})
               </option>
             ))}
           </select>
+
+          {selectedService?.isPerUnit && (
+            <input
+              type="number"
+              placeholder="Quantity / Teeth Count *"
+              value={quantity || ""}
+              onChange={(e) => setQuantity(Math.max(Number(e.target.value) || 1, 1))}
+              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+              min="1"
+              step="1"
+              disabled={isSubmitting}
+              required
+            />
+          )}
 
           <input
             type="number"
@@ -676,7 +809,7 @@ export default function PaymentPage() {
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             min="0"
             step="0.01"
-            disabled={isSubmitting}
+            disabled={isSubmitting || !!selectedService?.isPerUnit}
             required
           />
 
@@ -748,7 +881,7 @@ export default function PaymentPage() {
             </>
           )}
 
-          <div className={(method === "Bank" || method === "Credit") ? "md:col-span-1" : "md:col-span-1"} />
+          <div className={method === "Bank" ? "md:col-span-2" : "md:col-span-1"} />
 
           <button
             type="submit"
@@ -804,7 +937,12 @@ export default function PaymentPage() {
               const found = pendingRequestedServices.find(
                 (ps) => ps.service.id.toString() === id
               );
-              if (found) setPendingAmountPaid(found.service.dueBalance > 0 ? found.service.dueBalance : found.service.price);
+              if (found) {
+                setPendingAmountPaid(found.service.dueBalance > 0 ? found.service.dueBalance : found.service.price);
+                if (found.service.isPerUnit) {
+                  setPendingQuantity(1);
+                }
+              }
             }}
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             disabled={isPendingSubmitting || !pendingPatientId || isLoading}
@@ -819,11 +957,25 @@ export default function PaymentPage() {
             </option>
             {pendingRequestedServices.map((ps) => (
               <option key={ps.recordId + ps.service.id} value={ps.service.id}>
-                {ps.service.name} — Due: Birr {ps.service.dueBalance.toFixed(2)}
+                {ps.service.name} {ps.service.isPerUnit ? `(per ${ps.service.unit || 'unit'})` : ""} — Due: Birr {ps.service.dueBalance.toFixed(2)}
                 {ps.service.paidBalance > 0 ? ` (Paid: Birr ${ps.service.paidBalance.toFixed(2)})` : ""}
               </option>
             ))}
           </select>
+
+          {selectedPendingService?.service.isPerUnit && (
+            <input
+              type="number"
+              placeholder="Quantity / Teeth Count *"
+              value={pendingQuantity || ""}
+              onChange={(e) => setPendingQuantity(Math.max(Number(e.target.value) || 1, 1))}
+              className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
+              min="1"
+              step="1"
+              disabled={isPendingSubmitting}
+              required
+            />
+          )}
 
           <input
             type="number"
@@ -833,7 +985,7 @@ export default function PaymentPage() {
             className="border border-gray-100 bg-gray-50 p-3 rounded-xl text-sm focus:ring-2 focus:ring-brand-blue/20 outline-none transition-all"
             min="0"
             step="0.01"
-            disabled={isPendingSubmitting}
+            disabled={isPendingSubmitting || !!selectedPendingService?.service.isPerUnit}
             required
           />
 
@@ -904,6 +1056,7 @@ export default function PaymentPage() {
               />
             </>
           )}
+
 
           {/* Service info preview */}
           {selectedPendingService && (

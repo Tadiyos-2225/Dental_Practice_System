@@ -19,6 +19,7 @@ export interface Procedure {
     name: string
     notes?: string
     cost?: number
+    quantity?: number
     date: string
 }
 
@@ -37,6 +38,7 @@ export interface ConsultationFormData {
     dosage: string
     selectedServices: number[]
     discounts: Record<number, number>
+    serviceQuantities: Record<number, number>
     files: File[]
     urgency: 'Routine' | 'Urgent' | 'Emergency'
     followUpDate: string
@@ -72,6 +74,7 @@ const initialFormData: ConsultationFormData = {
     dosage: "",
     selectedServices: [],
     discounts: {},
+    serviceQuantities: {},
     files: [],
     urgency: "Routine",
     followUpDate: "",

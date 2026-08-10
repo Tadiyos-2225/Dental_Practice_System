@@ -18,6 +18,8 @@ interface Service {
   price: number;
   serviceType: "Treatment" | "Lab";
   description?: string;
+  isPerUnit?: boolean;
+  unit?: string;
 }
 
 type Medication = { drug: string; dosage: string };
@@ -58,6 +60,7 @@ export default function NewRecordPage() {
   const [medications,      setMedications]      = useState<Medication[]>([]);
   const [selectedServices, setSelectedServices] = useState<number[]>([]);
   const [discounts,        setDiscounts]        = useState<Record<number, string>>({});
+  const [serviceQuantities, setServiceQuantities] = useState<Record<number, string>>({});
   const [files,            setFiles]            = useState<File[]>([]);
 
   /* ── Load doctor from localStorage + services ── */
@@ -116,6 +119,11 @@ export default function NewRecordPage() {
       if (cleanedServiceIds.length) {
         fd.append("serviceIds", JSON.stringify(cleanedServiceIds));
         fd.append("discounts", JSON.stringify(discounts));
+        const quantitiesToSend = cleanedServiceIds.reduce((acc, id) => {
+          acc[id] = Number(serviceQuantities[id]) || 1;
+          return acc;
+        }, {} as Record<number, number>);
+        fd.append("serviceQuantities", JSON.stringify(quantitiesToSend));
       }
 
       files.forEach(f => fd.append("files", f));
@@ -317,7 +325,21 @@ export default function NewRecordPage() {
                           </div>
                         </label>
                         {checked && (
-                          <div className="px-3 pb-3">
+                          <div className="px-3 pb-3 space-y-2">
+                            {s.isPerUnit && (
+                              <div className="flex items-center gap-2">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">Qty:</label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  value={serviceQuantities[s.id] || "1"}
+                                  onChange={e => setServiceQuantities(prev => ({ ...prev, [s.id]: e.target.value }))}
+                                  className="w-20 border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-slate-400"
+                                />
+                                <span className="text-[10px] text-slate-400">x Birr {s.price} = Birr {(s.price * (Number(serviceQuantities[s.id]) || 1)).toFixed(2)}</span>
+                              </div>
+                            )}
                             <input
                               type="number"
                               placeholder="Discount (ETB)"
@@ -403,7 +425,21 @@ export default function NewRecordPage() {
                           </div>
                         </label>
                         {checked && (
-                          <div className="px-3 pb-3">
+                          <div className="px-3 pb-3 space-y-2">
+                            {s.isPerUnit && (
+                              <div className="flex items-center gap-2">
+                                <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest whitespace-nowrap">Qty:</label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  value={serviceQuantities[s.id] || "1"}
+                                  onChange={e => setServiceQuantities(prev => ({ ...prev, [s.id]: e.target.value }))}
+                                  className="w-20 border border-purple-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-purple-400"
+                                />
+                                <span className="text-[10px] text-purple-400">x Birr {s.price} = Birr {(s.price * (Number(serviceQuantities[s.id]) || 1)).toFixed(2)}</span>
+                              </div>
+                            )}
                             <input
                               type="number"
                               placeholder="Discount (ETB)"

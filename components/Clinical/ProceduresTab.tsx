@@ -9,6 +9,8 @@ interface Service {
     name: string
     price: number
     serviceType?: "Treatment" | "Lab"
+    isPerUnit?: boolean
+    unit?: string
 }
 
 interface ProceduresTabProps {
@@ -208,7 +210,8 @@ export default function ProceduresTab({ services }: ProceduresTabProps) {
                                     const newProcItems = filtered.map(s => ({
                                         name: s.name,
                                         notes: "",
-                                        cost: 0,
+                                        cost: s.isPerUnit ? s.price : 0,
+                                        quantity: s.isPerUnit ? 1 : undefined,
                                         date: new Date().toISOString()
                                     }));
                                     setFormData({

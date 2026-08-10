@@ -18,6 +18,7 @@ const api = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+  timeout: 30000, // 30 seconds timeout
 });
 
 // Add request interceptor
@@ -28,13 +29,28 @@ api.interceptors.request.use((config) => {
       config.headers.Authorization = `Bearer ${token}`;
     }
   }
+  console.log(`📤 Request: ${config.method?.toUpperCase()} ${config.url}`);
   return config;
+}, (error) => {
+  console.error("❌ Request error:", error);
+  return Promise.reject(error);
 });
 
 // Add response interceptor for token expiration
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    console.log(`📥 Response: ${response.status} ${response.config.url}`);
+    return response;
+  },
   (error) => {
+    if (error.code === 'ECONNABORTED' && error.message.includes('timeout')) {
+      console.error("⏱️ Request timed out:", error.config.url);
+    } else if (!error.response) {
+      console.error("🌐 Network error:", error.message);
+    } else {
+      console.error(`❌ Response error: ${error.response.status} - ${error.response.data.message}`, error.config.url);
+    }
+    
     if (error.response?.status === 401) {
       if (typeof window !== "undefined") {
         console.warn("Session expired or invalid. Redirecting to login...");

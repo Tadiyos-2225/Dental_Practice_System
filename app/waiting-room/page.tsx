@@ -83,6 +83,7 @@ export default function WaitingRoomPage() {
     const [statusFilter, setStatusFilter] = useState<string>("All");
     const [viewFilter, setViewFilter] = useState<string>("All");
     const [doctors, setDoctors] = useState<Doctor[]>([]);
+    const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
 
     // Reassign doctor state
     const [reassignTarget, setReassignTarget] = useState<ReassignTarget | null>(null);
@@ -106,8 +107,12 @@ export default function WaitingRoomPage() {
         try {
             const res = await api.get(`/record/patient/${appt.patient.id}`);
             setPatientRecords(Array.isArray(res.data) ? res.data : res.data.records || []);
-        } catch (error) {
-            toast.error("Could not load medical history");
+        } catch (error: any) {
+            if (error.response?.status === 403) {
+                toast.error("You don't have permission to view this patient's history");
+            } else {
+                toast.error("Could not load medical history");
+            }
         } finally {
             setIsFetchingInfo(false);
         }
@@ -121,8 +126,12 @@ export default function WaitingRoomPage() {
         try {
             const res = await api.get(`/intake/patient/${appt.patient.id}`);
             setPatientIntake(res.data);
-        } catch (error) {
-            toast.error("Could not load intake profile");
+        } catch (error: any) {
+            if (error.response?.status === 403) {
+                toast.error("You don't have permission to view this patient's intake");
+            } else {
+                toast.error("Could not load intake profile");
+            }
         } finally {
             setIsFetchingInfo(false);
         }
@@ -131,11 +140,12 @@ export default function WaitingRoomPage() {
     const fetchAppointments = async () => {
         try {
             setLoading(true);
-            const res = await api.get("/appointments");
+            // Send selected date as YYYY-MM-DD (backend now uses DATE() comparison to avoid timezone issues!)
+            const res = await api.get(`/appointments/filter/date?startDate=${selectedDate}&endDate=${selectedDate}`);
             const data: Appointment[] = res.data;
 
             const waitingList = data.filter(a => {
-                return ["Waiting", "In-Progress"].includes(a.checkInStatus);
+                return ["Waiting", "In-Progress", "Pending", "Scheduled"].includes(a.checkInStatus);
             }).sort((a, b) => {
                 if (!a.checkInTime) return 1;
                 if (!b.checkInTime) return -1;
@@ -168,7 +178,7 @@ export default function WaitingRoomPage() {
             }
         }, 30000);
         return () => clearInterval(interval);
-    }, []);
+    }, [selectedDate]);
 
     const getWaitTime = (checkInTime: string | null) => {
         if (!checkInTime) return "N/A";
@@ -247,7 +257,7 @@ export default function WaitingRoomPage() {
 
                     {/* Status Filter */}
                     <div className="flex bg-white p-1 rounded-xl border border-gray-100 shadow-sm">
-                        {["All", "Waiting", "In-Progress"].map(s => (
+                        {["All", "Waiting", "In-Progress", "Pending", "Scheduled"].map(s => (
                             <button
                                 key={s}
                                 onClick={() => setStatusFilter(s)}
@@ -256,6 +266,17 @@ export default function WaitingRoomPage() {
                                 {s}
                             </button>
                         ))}
+                    </div>
+
+                    {/* Date Filter */}
+                    <div className="flex items-center gap-2 bg-white p-2 rounded-xl border border-gray-100 shadow-sm">
+                        <CalendarCheckIcon className="text-gray-400" size={18} />
+                        <input
+                            type="date"
+                            value={selectedDate}
+                            onChange={(e) => setSelectedDate(e.target.value)}
+                            className="bg-transparent text-sm font-bold text-gray-800 focus:outline-none"
+                        />
                     </div>
 
                     <div className="relative">

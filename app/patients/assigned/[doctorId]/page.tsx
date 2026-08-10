@@ -10,8 +10,9 @@ import {
   StethoscopeIcon, DownloadIcon, ClipboardListIcon, ActivityIcon, UsersIcon, MessageSquareIcon, Share2Icon,
   CalendarCheckIcon, UserIcon, CheckCircle2Icon, Search, ChevronLeft, PrinterIcon, DollarSign,
   FlaskConical, Syringe, Layers, UserPlus, History, Calendar, HeartPulse, ClipboardCheck, ArrowLeftRight, Clock as ClockIcon,
-  Check, Smile as SmileIcon, UserCog
+  Check, Smile as SmileIcon, UserCog, ChevronUp, ChevronDown, ChevronsUpDown
 } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import Odontogram, { ToothData, ToothStatus, ToothSurfaceStatus } from "@/components/DentalCharting/Odontogram";
@@ -228,8 +229,9 @@ function AssignedPatientsPage() {
   const [isTransferring, setIsTransferring] = useState(false);
 
   const [isCertificateModalOpen, setIsCertificateModalOpen] = useState(false);
+  const [editingCertificateId, setEditingCertificateId] = useState<string | null>(null);
   const [certificateData, setCertificateData] = useState({
-    type: "Medical Certificate" as "Medical Certificate" | "Referral" | "Prescription",
+    type: "Medical Fitness" as "Medical Fitness" | "Referral" | "Prescription" | "Sick Leave",
     startDate: new Date().toISOString().split("T")[0],
     endDate: new Date().toISOString().split("T")[0],
     diagnosis: "",
@@ -246,6 +248,30 @@ function AssignedPatientsPage() {
   // const [doctors, setDoctors] = useState<Doctor[]>([]); // This was moved up
   const [loadingLabResults, setLoadingLabResults] = useState(false);
   const [activeHistoryTab, setActiveHistoryTab] = useState<"records" | "intake" | "lab">("records");
+
+  // ── Sort & Pagination ──
+  type SortKey = "name" | "cardNumber" | "status" | "gender";
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+    setCurrentPage(1);
+  };
+
+  const SortIcon = ({ col }: { col: SortKey }) => {
+    if (sortKey !== col) return <ChevronsUpDown size={12} className="text-gray-400 inline ml-1" />;
+    return sortDir === "asc"
+      ? <ChevronUp size={12} className="text-white inline ml-1" />
+      : <ChevronDown size={12} className="text-white inline ml-1" />;
+  };
 
 
 
@@ -314,6 +340,7 @@ function AssignedPatientsPage() {
     setFormData({
       description: "", medicine: "", dosage: "", selectedServices: [],
       discounts: {},
+      serviceQuantities: {},
       files: [], urgency: "Routine", followUpDate: "", followUpServiceId: "",
       toothData: {},
       chiefComplaint: "",
@@ -333,7 +360,7 @@ function AssignedPatientsPage() {
 
   const resetCertificateForm = () => {
     setCertificateData({
-      type: "Medical Certificate",
+      type: "Medical Fitness",
       startDate: new Date().toISOString().split("T")[0],
       endDate: new Date().toISOString().split("T")[0],
       diagnosis: "",
@@ -343,6 +370,7 @@ function AssignedPatientsPage() {
       recordId: "",
       medications: [] as { drug: string, dosage: string }[]
     });
+    setEditingCertificateId(null);
     setIsCertificateModalOpen(false);
   };
 
@@ -371,28 +399,73 @@ function AssignedPatientsPage() {
     }
   };
 
-  const handleCreateCertificate = async (patient: Patient, recordId?: string) => {
+  const handleCreateOrUpdateCertificate = async (patient: Patient, recordId?: string) => {
     try {
-      const res = await authFetch(`${BASE_API_URL}/certificates`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token")}`
-        },
-        body: JSON.stringify({
-          ...certificateData,
-          patientId: patient.id,
-          doctorId,
-          recordId
-        })
-      });
-      if (!res.ok) throw new Error("Failed to generate certificate");
-      toast.success("Certificate generated successfully");
+      let res;
+      if (editingCertificateId) {
+        // Update existing certificate
+        res = await authFetch(`${BASE_API_URL}/certificates/${editingCertificateId}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token")}`
+          },
+          body: JSON.stringify({
+            ...certificateData
+          })
+        });
+        if (!res.ok) throw new Error("Failed to update certificate");
+        toast.success("Certificate updated successfully");
+      } else {
+        // Create new certificate
+        res = await authFetch(`${BASE_API_URL}/certificates`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token")}`
+          },
+          body: JSON.stringify({
+            ...certificateData,
+            patientId: patient.id,
+            doctorId,
+            recordId
+          })
+        });
+        if (!res.ok) throw new Error("Failed to generate certificate");
+        toast.success("Certificate generated successfully");
+      }
+      
+      // Refresh certificates
+      if (viewingPatient) {
+        const certsRes = await authFetch(`${BASE_API_URL}/certificates/patient/${viewingPatient.id}`);
+        if (certsRes.ok) {
+          const certs = await certsRes.json();
+          setPatientCertificates(Array.isArray(certs) ? certs : []);
+        }
+      }
       resetCertificateForm();
     } catch (err: any) {
       toast.error(err.message);
     }
   };
+
+  const handleEditCertificate = (cert: any) => {
+    setEditingCertificateId(cert.id);
+    setCertificateData({
+      type: cert.type,
+      startDate: cert.startDate,
+      endDate: cert.endDate,
+      diagnosis: cert.diagnosis || "",
+      recommendations: cert.recommendations || "",
+      referralTo: cert.referralTo || "",
+      restDays: cert.restDays || 0,
+      recordId: cert.recordId || "",
+      medications: cert.medications || [] as { drug: string, dosage: string }[]
+    });
+    setIsCertificateModalOpen(true);
+  };
+
+  const handleCreateCertificate = handleCreateOrUpdateCertificate; // For backward compatibility
 
   const handlePrintCertificate = (cert: any, patient: Patient) => {
     const printWindow = window.open("", "_blank", "width=800,height=900");
@@ -584,6 +657,13 @@ function AssignedPatientsPage() {
   const handleEditInit = (record: MedicalRecord, patient: Patient) => {
     setEditingRecord(record);
     setCreatingForPatient(patient);
+    const serviceQuantities: Record<number, number> = {};
+    (record.services || []).forEach(s => {
+      const sq = (s as any).quantity;
+      if (sq && sq > 1) {
+        serviceQuantities[s.id] = sq;
+      }
+    });
     setFormData({
       description: record.description || "",
       medicine: record.prescribedMedicine || "",
@@ -593,6 +673,7 @@ function AssignedPatientsPage() {
         if (s.discount) acc[s.id] = s.discount;
         return acc;
       }, {} as Record<number, number>) || {},
+      serviceQuantities,
       files: [],
       urgency: record.services?.find(s => s.urgency)?.urgency || "Routine",
       followUpDate: "",
@@ -658,6 +739,7 @@ function AssignedPatientsPage() {
         data.append("serviceIds", JSON.stringify(cleanedServiceIds));
       }
       data.append("discounts", JSON.stringify(formData.discounts));
+      data.append("serviceQuantities", JSON.stringify(formData.serviceQuantities));
       data.append("urgency", formData.urgency);
       data.append("followUpDate", formData.followUpDate);
       // follow-up appointments do not require a service
@@ -1200,18 +1282,31 @@ function AssignedPatientsPage() {
   };
 
   const filteredPatients = useMemo(() => {
-    return Array.isArray(patients)
-      ? patients
-          .filter(p =>
-            `${p.firstName} ${p.lastName} ${p.cardNumber}`.toLowerCase().includes(searchTerm.toLowerCase())
-          )
-          .sort((a, b) => {
-            const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-            const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-            return dateB - dateA; // Sort descending (newest first)
-          })
-      : [];
-  }, [patients, searchTerm]);
+    if (!Array.isArray(patients)) return [];
+    const filtered = patients.filter(p =>
+      `${p.firstName} ${p.lastName} ${p.cardNumber}`.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+    filtered.sort((a, b) => {
+      let valA = "";
+      let valB = "";
+      if (sortKey === "name") { valA = `${a.firstName} ${a.lastName}`; valB = `${b.firstName} ${b.lastName}`; }
+      else if (sortKey === "cardNumber") { valA = a.cardNumber || ""; valB = b.cardNumber || ""; }
+      else if (sortKey === "status") { valA = a.status || ""; valB = b.status || ""; }
+      else if (sortKey === "gender") { valA = a.gender || ""; valB = b.gender || ""; }
+      const cmp = valA.localeCompare(valB);
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return filtered;
+  }, [patients, searchTerm, sortKey, sortDir]);
+
+  const totalPages = Math.ceil(filteredPatients.length / pageSize);
+  const paginatedPatients = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredPatients.slice(start, start + pageSize);
+  }, [filteredPatients, currentPage, pageSize]);
+
+  // Reset to page 1 on search or sort change
+  useEffect(() => { setCurrentPage(1); }, [searchTerm, sortKey, sortDir]);
 
   const filteredServices = useMemo(() => {
     return Array.isArray(services)
@@ -1369,15 +1464,35 @@ function AssignedPatientsPage() {
                 <table className="w-full text-left">
                   <thead className="bg-black/85 text-white">
                     <tr>
-                      <th className="p-4 sm:p-5 font-bold tracking-wide">Patient Profile</th>
-                      <th className="p-4 sm:p-5 font-bold tracking-wide">Card No.</th>
-                      <th className="p-4 sm:p-5 font-bold tracking-wide text-center">Status</th>
-                      <th className="p-4 sm:p-5 font-bold tracking-wide text-center">Gender</th>
+                      <th
+                        className="p-4 sm:p-5 font-bold tracking-wide cursor-pointer select-none hover:bg-white/10 transition-colors"
+                        onClick={() => handleSort("name")}
+                      >
+                        Patient Profile <SortIcon col="name" />
+                      </th>
+                      <th
+                        className="p-4 sm:p-5 font-bold tracking-wide cursor-pointer select-none hover:bg-white/10 transition-colors"
+                        onClick={() => handleSort("cardNumber")}
+                      >
+                        Card No. <SortIcon col="cardNumber" />
+                      </th>
+                      <th
+                        className="p-4 sm:p-5 font-bold tracking-wide text-center cursor-pointer select-none hover:bg-white/10 transition-colors"
+                        onClick={() => handleSort("status")}
+                      >
+                        Status <SortIcon col="status" />
+                      </th>
+                      <th
+                        className="p-4 sm:p-5 font-bold tracking-wide text-center cursor-pointer select-none hover:bg-white/10 transition-colors"
+                        onClick={() => handleSort("gender")}
+                      >
+                        Gender <SortIcon col="gender" />
+                      </th>
                       <th className="p-4 sm:p-5 font-bold tracking-wide text-right">Clinical Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {filteredPatients.map(p => (
+                    {paginatedPatients.map(p => (
                       <tr key={p.id} className="hover:bg-gray-50 transition-colors group">
                         <td className="p-4 sm:p-5">
                           <div className="flex items-center gap-3 sm:gap-4">
@@ -1416,7 +1531,7 @@ function AssignedPatientsPage() {
 
               {/* Mobile Card View */}
               <div className="md:hidden divide-y divide-gray-100">
-                {filteredPatients.map(p => (
+                {paginatedPatients.map(p => (
                   <div key={p.id} className="p-4 sm:p-5 hover:bg-gray-50 transition-colors">
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <div className="flex items-center gap-3">
@@ -1453,6 +1568,20 @@ function AssignedPatientsPage() {
               </div>
             </>
           )}
+
+          {/* Pagination */}
+          {filteredPatients.length > 0 && (
+            <div className="px-4 sm:px-6 pb-4 sm:pb-6 pt-2 border-t border-gray-100">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalResults={filteredPatients.length}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -1482,7 +1611,7 @@ function AssignedPatientsPage() {
                         onClick={() => {
                           const meds = editingRecord?.medications || formData.medications;
                           setCertificateData({
-                            type: 'Medical Certificate',
+                            type: 'Medical Fitness',
                             startDate: new Date().toISOString().split('T')[0],
                             endDate: new Date().toISOString().split('T')[0],
                             diagnosis: '',
@@ -1909,13 +2038,22 @@ function AssignedPatientsPage() {
                                 <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{cert.type}</p>
                                 <p className="text-xs font-bold text-gray-700">{new Date(cert.startDate).toLocaleDateString()} - {new Date(cert.endDate).toLocaleDateString()}</p>
                               </div>
-                              <button
-                                onClick={() => viewingPatient && handlePrintCertificate(cert, viewingPatient)}
-                                className="p-2.5 bg-gray-50 text-gray-400 hover:bg-blue hover:text-white rounded-xl transition-all shadow-sm"
-                                title="Reprint Certificate"
-                              >
-                                <PrinterIcon size={16} />
-                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => handleEditCertificate(cert)}
+                                  className="p-2.5 bg-gray-50 text-gray-400 hover:bg-gray-900 hover:text-white rounded-xl transition-all shadow-sm"
+                                  title="Edit Certificate"
+                                >
+                                  <Edit3Icon size={16} />
+                                </button>
+                                <button
+                                  onClick={() => viewingPatient && handlePrintCertificate(cert, viewingPatient)}
+                                  className="p-2.5 bg-gray-50 text-gray-400 hover:bg-blue hover:text-white rounded-xl transition-all shadow-sm"
+                                  title="Reprint Certificate"
+                                >
+                                  <PrinterIcon size={16} />
+                                </button>
+                              </div>
                             </div>
                             <div className="absolute top-0 right-0 h-1 w-full bg-blue/10">
                               <div className="h-full bg-blue transition-all duration-500" style={{ width: cert.type === 'Sick Leave' ? '100%' : '50%' }} />
@@ -2199,7 +2337,7 @@ function AssignedPatientsPage() {
                         onClick={() => {
                           const meds = editingRecord?.medications || formData.medications;
                           setCertificateData({
-                            type: 'Medical Certificate',
+                            type: 'Medical Fitness',
                             startDate: new Date().toISOString().split('T')[0],
                             endDate: new Date().toISOString().split('T')[0],
                             diagnosis: '',
@@ -2251,8 +2389,8 @@ function AssignedPatientsPage() {
               <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl flex flex-col relative animate-in zoom-in-95 duration-200 overflow-hidden">
                 <div className="p-8 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                   <div>
-                    <h3 className="text-xl font-black text-gray-900">Clinical Certificate</h3>
-                    <p className="text-xs font-bold text-gray-400">Issue documentation for {certPatient.firstName}</p>
+                    <h3 className="text-xl font-black text-gray-900">{editingCertificateId ? "Update Clinical Certificate" : "Clinical Certificate"}</h3>
+                    <p className="text-xs font-bold text-gray-400">{editingCertificateId ? "Update documentation for" : "Issue documentation for"} {certPatient.firstName}</p>
                   </div>
                   <button type="button" onClick={resetCertificateForm} className="p-3 hover:bg-white rounded-2xl transition-all"><XIcon size={20} /></button>
                 </div>
@@ -2261,7 +2399,7 @@ function AssignedPatientsPage() {
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Certificate Type</label>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                      {(['Medical Certificate', 'Referral', 'Prescription'] as const).map((t) => (
+                      {(['Medical Fitness', 'Referral', 'Prescription', 'Sick Leave'] as const).map((t) => (
                         <button
                           key={t}
                           type="button"
@@ -2360,10 +2498,10 @@ function AssignedPatientsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleCreateCertificate(certPatient, certificateData.recordId)}
+                      onClick={() => handleCreateOrUpdateCertificate(certPatient, certificateData.recordId)}
                       className="px-5 py-4 bg-gray-100 text-gray-900 border border-gray-200 rounded-2xl text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-gray-200 transition-all"
                     >
-                      <SaveIcon size={14} /> Save
+                      <SaveIcon size={14} /> {editingCertificateId ? "Update" : "Save"}
                     </button>
                     <button
                       type="button"

@@ -9,6 +9,7 @@ interface Service {
     name: string
     price: number
     serviceType?: "Treatment" | "Lab"
+    isPerUnit?: boolean
 }
 
 interface LabTabProps {
@@ -69,14 +70,38 @@ export default function LabTab({ services }: LabTabProps) {
                         <div className="flex flex-wrap gap-2">
                             {formData.selectedServices.map(sid => {
                                 const service = services.find(s => s.id === sid);
+                                const isPerUnit = service?.isPerUnit;
+                                const qty = formData.serviceQuantities[sid] || 1;
                                 return (
                                     <div key={sid} className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 border border-gray-200 rounded-full text-[10px] font-black text-gray-700 animate-in zoom-in-95">
                                         {service?.name}
+                                        {isPerUnit && (
+                                            <span className="flex items-center gap-1">
+                                                x
+                                                <input
+                                                    type="number"
+                                                    min="1"
+                                                    step="1"
+                                                    value={qty}
+                                                    onChange={e => {
+                                                        const newQty = Math.max(Number(e.target.value) || 1, 1);
+                                                        setFormData({
+                                                            ...formData,
+                                                            serviceQuantities: { ...formData.serviceQuantities, [sid]: newQty }
+                                                        });
+                                                    }}
+                                                    className="w-10 bg-white border border-gray-200 rounded px-1 py-0.5 text-[10px] font-bold text-center"
+                                                />
+                                            </span>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => setFormData({
                                                 ...formData,
-                                                selectedServices: formData.selectedServices.filter(id => id !== sid)
+                                                selectedServices: formData.selectedServices.filter(id => id !== sid),
+                                                serviceQuantities: Object.fromEntries(
+                                                    Object.entries(formData.serviceQuantities).filter(([k]) => Number(k) !== sid)
+                                                ) as Record<number, number>
                                             })}
                                             className="hover:text-gray-900 transition-colors"
                                         >

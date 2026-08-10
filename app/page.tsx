@@ -266,6 +266,8 @@ export default function DashboardPage() {
   const isAdmin = ["Admin", "Super_admin"].includes(roleName);
   const isDoctor = roleName === "Doctor" || roleName === "doctor";
   const isCashier = roleName === "Cashier";
+  const isReception = roleName === "Reception";
+  const isPharmacist = roleName === "Pharmacist";
 
   const greetingName = user?.username || user?.name || "User";
   const hour = new Date().getHours();
@@ -326,18 +328,20 @@ export default function DashboardPage() {
 
         {/* Quick Actions */}
         <div className="flex flex-wrap gap-3">
-          <QuickAction
-            href="/patients/new"
-            icon={<PlusCircle size={18} />}
-            label="Register Patient"
-            gradient="bg-gradient-to-r from-[#DE183B] to-[#FF6B6B]"
-          />
-          <QuickAction
+          {!isDoctor && (
+            <QuickAction
+              href="/patients/new"
+              icon={<PlusCircle size={18} />}
+              label="Register Patient"
+              gradient="bg-gradient-to-r from-[#DE183B] to-[#FF6B6B]"
+            />
+          )}
+          {(isAdmin || isReception || isDoctor) && (<QuickAction
             href="/appointments"
             icon={<Calendar size={18} />}
             label="Book Appointment"
             gradient="bg-gradient-to-r from-emerald-500 to-emerald-600"
-          />
+          />)}
           {(isAdmin || isCashier) && (
             <QuickAction
               href="/payments"

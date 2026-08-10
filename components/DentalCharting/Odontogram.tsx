@@ -22,10 +22,10 @@ const ADA_TO_FDI: Record<number, number> = {
   25: 41, 26: 42, 27: 43, 28: 44, 29: 45, 30: 46, 31: 47, 32: 48,
 }
 
-// ── Child ADA (A-T) ↔ FDI (51-85) mapping ──
+// ── Child ADA (A-E per quadrant) ↔ FDI (51-85) mapping ──
 const CHILD_ADA_NAMES: Record<number, string> = {
-  4: 'A', 5: 'B', 6: 'C', 7: 'D', 8: 'E', 9: 'F', 10: 'G', 11: 'H', 12: 'I', 13: 'J',
-  20: 'K', 21: 'L', 22: 'M', 23: 'N', 24: 'O', 25: 'P', 26: 'Q', 27: 'R', 28: 'S', 29: 'T',
+  4: 'E', 5: 'D', 6: 'C', 7: 'B', 8: 'A', 9: 'A', 10: 'B', 11: 'C', 12: 'D', 13: 'E',
+  20: 'E', 21: 'D', 22: 'C', 23: 'B', 24: 'A', 25: 'A', 26: 'B', 27: 'C', 28: 'D', 29: 'E',
 }
 
 const CHILD_ADA_TO_FDI: Record<number, number> = {
@@ -169,6 +169,9 @@ export default function Odontogram({ data, onChange, readonly = false }: Odontog
   const [activeTooth, setActiveTooth] = useState<number | null>(null)
   const [activeStatus, setActiveStatus] = useState<ToothStatus>('Decay')
   const [isChild, setIsChild] = useState(false)
+  // New tools
+  const [activeTool, setActiveTool] = useState<'paint' | 'root' | 'fracture' | 'cavity' | 'mobility'>('paint')
+  const [mobilityGrade, setMobilityGrade] = useState<'G1' | 'G2' | 'G3'>('G1')
 
   const getStatus = (ada: number): ToothStatus => {
     const fdi = isChild ? CHILD_ADA_TO_FDI[ada] : ADA_TO_FDI[ada]
@@ -297,19 +300,51 @@ export default function Odontogram({ data, onChange, readonly = false }: Odontog
         }
       `}</style>
 
-      {/* ── Menu Bar: Mode Toggle + Status Paint ── */}
+      {/* ── Menu Bar: Mode Toggle + Status Paint + New Tools ── */}
       <div className="flex flex-wrap justify-between items-center gap-4">
         {!readonly && (
-          <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mr-2">Paint Status:</span>
-            {ALL_STATUSES.map(s => (
-              <button key={s} type="button" onClick={() => setActiveStatus(s)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-all ${activeStatus === s ? 'border-gray-900 bg-gray-900 text-white shadow-lg' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-400'}`}>
-                <span className="w-3 h-3 rounded-full border border-gray-300" style={{ backgroundColor: STATUS_COLORS[s] }} />
-                {s}
+          <>
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mr-2">Tools:</span>
+              <button key="paint" type="button" onClick={() => setActiveTool('paint')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-all ${activeTool === 'paint' ? 'border-gray-900 bg-gray-900 text-white shadow-lg' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-400'}`}>
+                Paint
               </button>
-            ))}
-          </div>
+              <button key="root" type="button" onClick={() => setActiveTool('root')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-all ${activeTool === 'root' ? 'border-gray-900 bg-gray-900 text-white shadow-lg' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-400'}`}>
+                Root Stamp
+              </button>
+              <button key="fracture" type="button" onClick={() => setActiveTool('fracture')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-all ${activeTool === 'fracture' ? 'border-gray-900 bg-gray-900 text-white shadow-lg' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-400'}`}>
+                Fracture Marker
+              </button>
+              <button key="cavity" type="button" onClick={() => setActiveTool('cavity')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-all ${activeTool === 'cavity' ? 'border-gray-900 bg-gray-900 text-white shadow-lg' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-400'}`}>
+                Cavity Marker
+              </button>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mr-2">Mobility:</span>
+                {(['G1', 'G2', 'G3'] as const).map(g => (
+                  <button key={g} type="button" onClick={() => { setActiveTool('mobility'); setMobilityGrade(g); }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-all ${activeTool === 'mobility' && mobilityGrade === g ? 'border-gray-900 bg-gray-900 text-white shadow-lg' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-400'}`}>
+                    {g}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {activeTool === 'paint' && (
+              <div className="flex flex-wrap gap-2 items-center">
+                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mr-2">Paint Status:</span>
+                {ALL_STATUSES.map(s => (
+                  <button key={s} type="button" onClick={() => setActiveStatus(s)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-all ${activeStatus === s ? 'border-gray-900 bg-gray-900 text-white shadow-lg' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-400'}`}>
+                    <span className="w-3 h-3 rounded-full border border-gray-300" style={{ backgroundColor: STATUS_COLORS[s] }} />
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         {/* Dentition Switcher */}
