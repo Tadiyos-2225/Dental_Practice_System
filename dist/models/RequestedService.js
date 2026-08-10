@@ -23,6 +23,7 @@ let RequestedService = class RequestedService {
     payment_status;
     status;
     baseService;
+    quantity;
     paid_balance;
     due_balance;
     discount;
@@ -63,6 +64,10 @@ __decorate([
     (0, typeorm_1.ManyToOne)(() => Service_1.Service, { eager: true }),
     __metadata("design:type", Service_1.Service)
 ], RequestedService.prototype, "baseService", void 0);
+__decorate([
+    (0, typeorm_1.Column)("int", { default: 1 }),
+    __metadata("design:type", Number)
+], RequestedService.prototype, "quantity", void 0);
 __decorate([
     (0, typeorm_1.Column)("decimal", {
         precision: 10, scale: 2, default: 0, transformer: {

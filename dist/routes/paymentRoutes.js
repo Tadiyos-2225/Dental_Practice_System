@@ -10,6 +10,7 @@ router.get("/search", paymentController_1.PaymentController.searchPaymentsByPati
 router.get("/filter", paymentController_1.PaymentController.filterPayments);
 router.get("/", paymentController_1.PaymentController.getAllOrTotals);
 router.post("/", paymentController_1.PaymentController.create);
+router.post("/split", paymentController_1.PaymentController.createSplit);
 router.get("/:id", paymentController_1.PaymentController.getById);
 router.put("/:id", paymentController_1.PaymentController.update);
 router.delete("/:id", paymentController_1.PaymentController.delete);

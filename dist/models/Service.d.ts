@@ -7,6 +7,8 @@ export declare class Service {
     name: string;
     price: number;
     serviceType: ServiceType;
+    isPerUnit: boolean;
+    unit: string;
     doctor: User;
     description?: string;
     appointments?: Appointment[];

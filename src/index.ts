@@ -32,8 +32,6 @@ const server = createServer(app);
 
 // Initialize WebSockets
 initSocketServer(server);
-
-
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -81,7 +79,21 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
     error: process.env.NODE_ENV === "development" ? (err.stack || String(err)) : (err.code || err.name || "Error")
   });
 });
+const allowedDevOrigins = [ 
+  'http://192.168.0.178',
+  'http://localhost:300',
+  'http://192.168.3.137'
+];
 
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedDevOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  }
+}));
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({

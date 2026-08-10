@@ -34,6 +34,6 @@ router.patch("/mark-viewed/:id", labController_1.LabController.markAsViewed);
 router.get("/record/:recordId", labController_1.LabController.getLabResultsByRecord);
 router.delete("/:id", labController_1.LabController.deleteLabResult);
 router.get("/completed", labController_1.LabController.getCompletedResults);
-router.get("/all", labController_1.LabController.getAllLabResults);
+router.get("/", labController_1.LabController.getAllLabResults);
 exports.default = router;
 //# sourceMappingURL=labRoutes.js.map

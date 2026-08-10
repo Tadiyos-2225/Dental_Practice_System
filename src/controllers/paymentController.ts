@@ -17,7 +17,7 @@ export class PaymentController {
   /** 🧾 Create a new payment and update remaining balance */
     static async create(req: Request, res: Response) {
         try {
-            const { patientId, requestedServiceId, serviceId, amountPaid, method, bankName, ftNumber, discount, companyName, note } = req.body;
+            const { patientId, requestedServiceId, serviceId, amountPaid, method, bankName, ftNumber, discount, companyName, note, quantity } = req.body;
 
             if (!patientId || (!requestedServiceId && !serviceId) || !amountPaid) {
                 return res.status(400).json({ message: "Missing required fields" });
@@ -46,20 +46,30 @@ export class PaymentController {
           relations: ["baseService"]
         });
 
+        const qty = Number(quantity) || 1;
         if (!requestedService) {
           requestedService = requestedServiceRepo.create({
             patient: { id: patientId } as Patient,
             baseService,
             payment_status: "Unpaid",
             status: "Pending",
-            due_balance: baseService.price,
-            paid_balance: 0
+            due_balance: Number(baseService.price) * qty,
+            paid_balance: 0,
+            quantity: qty
           });
           await requestedServiceRepo.save(requestedService);
           requestedService = await requestedServiceRepo.findOne({
             where: { id: requestedService.id },
             relations: ["baseService"]
           });
+        } else {
+          // If existing, update quantity if needed
+          if (quantity !== undefined) {
+            requestedService.quantity = Number(quantity);
+            const currentCost = Number(requestedService.baseService.price) * requestedService.quantity;
+            requestedService.due_balance = currentCost - Number(requestedService.discount);
+            await requestedServiceRepo.save(requestedService);
+          }
         }
       }
 
@@ -76,7 +86,7 @@ export class PaymentController {
         }
       }
 
-      const serviceCost = Number(requestedService.baseService.price);
+      const serviceCost = Number(requestedService.baseService.price) * Number(requestedService.quantity);
       const amount = Number(amountPaid);
 
       // 🧮 Calculate remaining balance for this specific payment record
@@ -128,6 +138,7 @@ export class PaymentController {
         message: "Payment created successfully",
         payment: newPayment,
         totalRemainingBalance,
+        totalRemainingBalanceForPatient: totalRemainingBalance,
         serviceEndDate: patient.serviceEndDate ? patient.serviceEndDate.toISOString() : null
       });
     } catch (error) {
@@ -135,6 +146,136 @@ export class PaymentController {
       return res.status(500).json({ message: "Server error" });
     }
   }
+
+  /** 💳 Create split payment across multiple methods for a single invoice */
+    static async createSplit(req: Request, res: Response) {
+        try {
+            const { patientId, requestedServiceId, serviceId, splits, discount, quantity } = req.body;
+
+            if (!patientId || (!requestedServiceId && !serviceId) || !splits || !Array.isArray(splits) || splits.length === 0) {
+                return res.status(400).json({ message: "Missing required fields" });
+            }
+
+            const patient = await patientRepo.findOne({ where: { id: patientId } });
+            let requestedService: RequestedService | null = null;
+
+            if (requestedServiceId) {
+                requestedService = await requestedServiceRepo.findOne({
+                    where: { id: requestedServiceId },
+                    relations: ["baseService"],
+                });
+            } else if (serviceId && patientId) {
+                const baseService = await serviceRepo.findOne({ where: { id: serviceId } });
+                if (!baseService) return res.status(404).json({ message: "Base service not found" });
+
+                requestedService = await requestedServiceRepo.findOne({
+                    where: { patient: { id: patientId }, baseService: { id: serviceId }, status: "Pending" },
+                    relations: ["baseService"]
+                });
+
+                const qty = Number(quantity) || 1;
+                if (!requestedService) {
+                    requestedService = requestedServiceRepo.create({
+                        patient: { id: patientId } as Patient,
+                        baseService,
+                        payment_status: "Unpaid",
+                        status: "Pending",
+                        due_balance: Number(baseService.price) * qty,
+                        paid_balance: 0,
+                        quantity: qty
+                    });
+                    await requestedServiceRepo.save(requestedService);
+                    requestedService = await requestedServiceRepo.findOne({
+                        where: { id: requestedService.id },
+                        relations: ["baseService"]
+                    });
+                } else {
+                    if (quantity !== undefined) {
+                        requestedService.quantity = Number(quantity);
+                        const currentCost = Number(requestedService.baseService.price) * requestedService.quantity;
+                        requestedService.due_balance = currentCost - Number(requestedService.discount);
+                        await requestedServiceRepo.save(requestedService);
+                    }
+                }
+            }
+
+            if (!patient || !requestedService) {
+                return res.status(404).json({ message: "Patient or requested service not found" });
+            }
+
+            if (discount !== undefined && discount !== null) {
+                const discountAmount = Number(discount);
+                if (!isNaN(discountAmount) && discountAmount >= 0) {
+                    requestedService.discount = discountAmount;
+                    await requestedServiceRepo.save(requestedService);
+                }
+            }
+
+            const serviceCost = Number(requestedService.baseService.price) * Number(requestedService.quantity);
+
+            const previousPayments = await paymentRepo.find({
+                where: { requestedService: { id: requestedService.id } },
+            });
+            const totalPreviouslyPaid = previousPayments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
+            const discountAmount = Number(requestedService.discount || 0);
+
+            const createdPayments: Payment[] = [];
+            let runningPaid = totalPreviouslyPaid;
+
+            for (const split of splits) {
+                const amount = Number(split.amountPaid);
+                if (!amount || amount <= 0) {
+                    return res.status(400).json({ message: "Each split payment must have a positive amount" });
+                }
+
+                const remainingBalanceAfterThis = Math.max((serviceCost - discountAmount) - (runningPaid + amount), 0);
+
+                const newPayment = paymentRepo.create({
+                    patient,
+                    requestedService,
+                    amountPaid: amount,
+                    serviceCost,
+                    remainingBalance: remainingBalanceAfterThis,
+                    method: split.method || "Cash",
+                    bankName: split.bankName || null,
+                    ftNumber: split.ftNumber || null,
+                    companyName: split.companyName || null,
+                    note: split.note || null,
+                });
+
+                await paymentRepo.save(newPayment);
+                createdPayments.push(newPayment);
+                runningPaid += amount;
+            }
+
+            await PaymentController.syncRequestedService(requestedService.id);
+            await AuditLogger.log(req, "CREATE_SPLIT_PAYMENT", "PAYMENTS", { paymentIds: createdPayments.map(p => p.id), patientId: patient.id });
+
+            const serviceName = requestedService.baseService.name.toLowerCase();
+            if (serviceName.includes("patient card") || serviceName.includes("card renewal")) {
+                const currentDate = patient.serviceEndDate && new Date(patient.serviceEndDate) > new Date()
+                    ? new Date(patient.serviceEndDate)
+                    : new Date();
+                const newEndDate = new Date(currentDate);
+                newEndDate.setFullYear(newEndDate.getFullYear() + 1);
+                patient.serviceEndDate = newEndDate;
+                await patientRepo.save(patient);
+            }
+
+            const totalRemainingBalance = await PaymentController.getPatientTotalBalance(patientId);
+
+            return res.status(201).json({
+                message: "Split payment created successfully",
+                payments: createdPayments,
+                totalRemainingBalance,
+                totalRemainingBalanceForPatient: totalRemainingBalance,
+                serviceEndDate: patient.serviceEndDate ? patient.serviceEndDate.toISOString() : null
+            });
+        } catch (error) {
+            console.error("Create split payment error:", error);
+            return res.status(500).json({ message: "Server error" });
+        }
+    }
 
   /** 🔄 Centralized method to sync RequestedService balances and status */
   static async syncRequestedService(requestedServiceId: number) {
@@ -159,8 +300,9 @@ export class PaymentController {
 
     const totalPaid = (service.payments || []).reduce((sum, p) => sum + Number(p.amountPaid), 0);
     const cost = Number(service.baseService?.price || 0);
+    const quantity = Number(service.quantity || 1);
     const discount = Number(service.discount || 0);
-    const totalDue = cost - discount;
+    const totalDue = (cost * quantity) - discount;
     const due = Math.max(totalDue - totalPaid, 0);
 
     service.paid_balance = totalPaid;
@@ -179,8 +321,8 @@ export class PaymentController {
 
   /** 💰 Total balance for a given patient */
   static async getPatientTotalBalance(patientId: string) {
-    const payments = await paymentRepo.find({ where: { patient: { id: patientId } } });
-    return payments.reduce((sum, p) => sum + Number(p.remainingBalance), 0);
+    const services = await requestedServiceRepo.find({ where: { patient: { id: patientId } } });
+    return services.reduce((sum, s) => sum + Number(s.due_balance || 0), 0);
   }
 
   /** 🔄 Re-sync all requested services (Maintenance) */
@@ -208,9 +350,9 @@ export class PaymentController {
             .createQueryBuilder("payment")
             .select("SUM(payment.amountPaid)", "totalPaid")
             .getRawOne(),
-          paymentRepo
-            .createQueryBuilder("payment")
-            .select("SUM(payment.remainingBalance)", "totalBalance")
+          requestedServiceRepo
+            .createQueryBuilder("rs")
+            .select("SUM(rs.due_balance)", "totalBalance")
             .getRawOne(),
         ]);
 
@@ -221,7 +363,7 @@ export class PaymentController {
       }
 
       const payments = await paymentRepo.find({
-        relations: ["patient", "requestedService", "requestedService.baseService"],
+        relations: ["patient", "requestedService", "requestedService.baseService", "requestedService.payments"],
         order: { createdAt: "DESC" },
       });
 
@@ -243,6 +385,7 @@ export class PaymentController {
         .leftJoinAndSelect("payment.patient", "patient")
         .leftJoinAndSelect("payment.requestedService", "requestedService")
         .leftJoinAndSelect("requestedService.baseService", "baseService")
+        .leftJoinAndSelect("requestedService.payments", "servicePayments")
         .where("LOWER(patient.firstName) LIKE LOWER(:q)", { q: `%${query}%` })
         .orWhere("LOWER(patient.lastName) LIKE LOWER(:q)", { q: `%${query}%` })
         .orWhere("CAST(patient.cardNumber AS TEXT) LIKE :q", { q: `%${query}%` })

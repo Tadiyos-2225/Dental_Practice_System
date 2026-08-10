@@ -10,6 +10,7 @@ export declare class RequestedService {
     payment_status: string;
     status: string;
     baseService: Service;
+    quantity: number;
     paid_balance: number;
     due_balance: number;
     discount: number;

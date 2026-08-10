@@ -87,6 +87,39 @@ export class MedicalCertificateController {
         }
     }
 
+    /** ✏️ Update a certificate */
+    static async update(req: Request, res: Response) {
+        try {
+            const { id } = req.params;
+            const {
+                type, startDate, endDate, diagnosis, recommendations, referralTo, restDays, medications
+            } = req.body;
+
+            const certificate = await certificateRepo.findOneBy({ id });
+            if (!certificate) return res.status(404).json({ message: "Certificate not found" });
+
+            // Update fields
+            if (type !== undefined) certificate.type = type;
+            if (startDate !== undefined) certificate.startDate = startDate;
+            if (endDate !== undefined) certificate.endDate = endDate;
+            if (diagnosis !== undefined) certificate.diagnosis = diagnosis;
+            if (recommendations !== undefined) certificate.recommendations = recommendations;
+            if (referralTo !== undefined) certificate.referralTo = referralTo;
+            if (restDays !== undefined) certificate.restDays = restDays;
+            if (medications !== undefined) certificate.medications = medications;
+
+            await certificateRepo.save(certificate);
+
+            return res.status(200).json({
+                message: "Certificate updated successfully",
+                certificate
+            });
+        } catch (error) {
+            console.error("Update certificate error:", error);
+            return res.status(500).json({ message: "Server error" });
+        }
+    }
+
     /** ❌ Delete a certificate */
     static async delete(req: Request, res: Response) {
         try {

@@ -15,6 +15,7 @@ router.get("/filter", PaymentController.filterPayments);
 router.get("/", PaymentController.getAllOrTotals);
 
 router.post("/", PaymentController.create);
+router.post("/split", PaymentController.createSplit);
 
 router.get("/:id", PaymentController.getById);
 

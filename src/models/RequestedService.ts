@@ -35,6 +35,9 @@ export class RequestedService {
   @ManyToOne(() => Service, { eager: true })
   baseService: Service;
 
+  @Column("int", { default: 1 })
+  quantity: number;
+
   @Column("decimal", {
     precision: 10, scale: 2, default: 0, transformer: {
       to: (value: number) => value,

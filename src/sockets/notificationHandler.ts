@@ -7,12 +7,13 @@ export let io: SocketIOServer;
 const userSockets = new Map<string, string>();
 
 export const initSocketServer = (server: HttpServer) => {
-    const frontendUrl = process.env.FRONTEND_URL || `http://${process.env.HOSTNAME || 'localhost'}:${process.env.FRONTEND_PORT || 1}`;
+    const frontendUrl = process.env.FRONTEND_URL || `http://${process.env.HOSTNAME || 'localhost'}:${process.env.FRONTEND_PORT || 3000}`;
     
     io = new SocketIOServer(server, {
         cors: {
-            origin: frontendUrl, // Restrict to frontend URL
+            origin: [frontendUrl, "http://localhost:3000"], // Restrict to frontend URL
             methods: ["GET", "POST", "PUT", "DELETE"],
+            credentials: true
         },
     });
 

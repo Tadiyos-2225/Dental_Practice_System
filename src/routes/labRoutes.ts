@@ -35,5 +35,5 @@ router.patch("/mark-viewed/:id", LabController.markAsViewed);
 router.get("/record/:recordId", LabController.getLabResultsByRecord);
 router.delete("/:id", LabController.deleteLabResult);
 router.get("/completed", LabController.getCompletedResults);
-router.get("/all", LabController.getAllLabResults);
+router.get("/", LabController.getAllLabResults);
 export default router;

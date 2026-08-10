@@ -26,7 +26,7 @@ const procedureCodeRepo = data_source_1.AppDataSource.getRepository(ProcedureCod
 class MedicalController {
     static async createRecord(req, res) {
         try {
-            const { patientId, doctorId, description, prescribedMedicine, dosage, serviceIds, discounts, urgency, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures, vitalSigns } = req.body;
+            const { patientId, doctorId, description, prescribedMedicine, dosage, serviceIds, discounts, urgency, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures, vitalSigns, serviceQuantities } = req.body;
             const missingFields = [];
             if (!patientId || String(patientId).trim() === "")
                 missingFields.push("patientId");
@@ -124,21 +124,38 @@ class MedicalController {
                     .map((id) => Number(id))
                     .filter((n) => !isNaN(n))
                 : [];
+            const parsedServiceQuantities = safeParse(serviceQuantities, {});
+            const serviceQuantitiesMap = {};
+            if (typeof parsedServiceQuantities === 'object' && parsedServiceQuantities !== null) {
+                for (const [key, value] of Object.entries(parsedServiceQuantities)) {
+                    const numKey = Number(key);
+                    if (!Number.isNaN(numKey)) {
+                        serviceQuantitiesMap[numKey] = Math.max(Number(value) || 1, 1);
+                    }
+                }
+            }
             if (cleanedServiceIds.length > 0) {
                 const originalServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(cleanedServiceIds) });
-                requestedServices = originalServices.map(s => {
+                const serviceMap = new Map(originalServices.map(s => [s.id, s]));
+                requestedServices = cleanedServiceIds.map(id => {
+                    const s = serviceMap.get(id);
+                    if (!s)
+                        return null;
                     const serviceDiscount = Number(parsedDiscounts[s.id] || 0);
+                    const qty = s.isPerUnit ? (serviceQuantitiesMap[s.id] || 1) : 1;
+                    const unitCost = Number(s.price) * qty;
                     return requestedServiceRepo.create({
                         patient: { id: patient.id },
                         baseService: s,
                         status: "Pending",
                         payment_status: "Unpaid",
                         paid_balance: 0,
-                        due_balance: Math.max(Number(s.price) - serviceDiscount, 0),
+                        due_balance: Math.max(unitCost - serviceDiscount, 0),
                         discount: serviceDiscount,
                         urgency: urgency || "Routine",
+                        quantity: qty,
                     });
-                });
+                }).filter((rs) => rs !== null);
             }
             // Handle services from Treatment Plan
             if (Array.isArray(parsedTreatmentPlan) && parsedTreatmentPlan.length > 0) {
@@ -151,15 +168,17 @@ class MedicalController {
                     const plannedServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(plannedServiceIds) });
                     const plannedRequestedServices = plannedServices.map(s => {
                         const planItem = parsedTreatmentPlan.find((item) => item.serviceId === s.id);
+                        const qty = s.isPerUnit ? (planItem?.quantity || 1) : 1;
                         return requestedServiceRepo.create({
                             patient: { id: patient.id },
                             baseService: s,
                             status: "Pending",
                             payment_status: "Unpaid",
                             paid_balance: 0,
-                            due_balance: Number(s.price),
+                            due_balance: Number(s.price) * qty,
                             discount: 0,
                             urgency: "Routine",
+                            quantity: qty,
                         });
                     });
                     requestedServices = [...requestedServices, ...plannedRequestedServices];
@@ -355,8 +374,9 @@ class MedicalController {
                         });
                         if (exists)
                             continue;
-                        const desiredCost = Number(p.cost ?? base.price);
-                        const discount = Math.max(Number(base.price) - desiredCost, 0);
+                        const qty = base.isPerUnit ? (Number(p.quantity) || 1) : 1;
+                        const desiredCost = base.isPerUnit ? Number(base.price) * qty : Number(p.cost ?? base.price);
+                        const discount = base.isPerUnit ? Math.max(Number(base.price) * qty - desiredCost, 0) : Math.max(Number(base.price) - desiredCost, 0);
                         const rs = requestedServiceRepo.create({
                             patient: { id: patient.id },
                             baseService: base,
@@ -367,6 +387,7 @@ class MedicalController {
                             due_balance: Math.max(desiredCost, 0),
                             discount,
                             urgency: "Routine",
+                            quantity: qty,
                         });
                         await requestedServiceRepo.save(rs);
                     }
@@ -409,7 +430,7 @@ class MedicalController {
     // ✅ Update a record
     static async updateRecord(req, res) {
         const { recordId } = req.params;
-        const { description, prescribedMedicine, dosage, serviceIds, discounts, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures, vitalSigns } = req.body;
+        const { description, prescribedMedicine, dosage, serviceIds, discounts, toothData, chiefComplaint, historyOfPresentIllness, pastMedicalHistory, pastDentalHistory, extraOralExamination, intraOralExamination, medications, treatmentPlan, procedures, vitalSigns, serviceQuantities } = req.body;
         try {
             const record = await medicalRepo.findOne({
                 where: { id: recordId },
@@ -621,9 +642,20 @@ class MedicalController {
                         .filter((n) => !isNaN(n))
                     : [];
                 const parsedDiscounts = typeof discounts === 'string' ? JSON.parse(discounts) : (discounts || {});
+                const parsedServiceQuantities = safeParse(serviceQuantities, {});
+                const serviceQuantitiesMap = {};
+                if (typeof parsedServiceQuantities === 'object' && parsedServiceQuantities !== null) {
+                    for (const [key, value] of Object.entries(parsedServiceQuantities)) {
+                        const numKey = Number(key);
+                        if (!Number.isNaN(numKey)) {
+                            serviceQuantitiesMap[numKey] = Math.max(Number(value) || 1, 1);
+                        }
+                    }
+                }
                 const originalServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(cleanedServiceIds) });
                 const requestedServices = originalServices.map(s => {
                     const serviceDiscount = Number(parsedDiscounts[s.id] || 0);
+                    const qty = s.isPerUnit ? (serviceQuantitiesMap[s.id] || 1) : 1;
                     return requestedServiceRepo.create({
                         patient: { id: record.patient.id },
                         baseService: s,
@@ -631,8 +663,9 @@ class MedicalController {
                         status: "Pending",
                         payment_status: "Unpaid",
                         paid_balance: 0,
-                        due_balance: Math.max(Number(s.price) - serviceDiscount, 0),
-                        discount: serviceDiscount
+                        due_balance: Math.max(Number(s.price) * qty - serviceDiscount, 0),
+                        discount: serviceDiscount,
+                        quantity: qty,
                     });
                 });
                 await requestedServiceRepo.save(requestedServices);
@@ -658,8 +691,9 @@ class MedicalController {
                         const exists = (record.services || []).some(s => s.baseService?.id === base.id);
                         if (exists)
                             continue;
-                        const desiredCost = Number(p.cost ?? base.price);
-                        const discount = Math.max(Number(base.price) - desiredCost, 0);
+                        const qty = base.isPerUnit ? (Number(p.quantity) || 1) : 1;
+                        const desiredCost = base.isPerUnit ? Number(base.price) * qty : Number(p.cost ?? base.price);
+                        const discount = base.isPerUnit ? Math.max(Number(base.price) * qty - desiredCost, 0) : Math.max(Number(base.price) - desiredCost, 0);
                         toCreate.push(requestedServiceRepo.create({
                             patient: { id: record.patient.id },
                             baseService: base,
@@ -670,6 +704,7 @@ class MedicalController {
                             due_balance: Math.max(desiredCost, 0),
                             discount,
                             urgency: "Routine",
+                            quantity: qty,
                         }));
                     }
                     if (toCreate.length > 0) {

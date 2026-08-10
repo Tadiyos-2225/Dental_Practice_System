@@ -148,20 +148,21 @@ class AppointmentController {
                     message: "Both startDate and endDate are required.",
                 });
             }
-            const appointments = await appointmentRepo.find({
-                where: {
-                    appointmentDate: (0, typeorm_1.Between)(new Date(startDate), new Date(endDate)),
-                },
-                relations: {
-                    patient: {
-                        assignedDoctor: true,
-                    },
-                    service: true,
-                    operatory: true,
-                    doctorUser: true,
-                },
-                order: { appointmentDate: "DESC" },
-            });
+            // Parse dates and adjust for local timezone
+            const start = new Date(startDate);
+            const end = new Date(endDate);
+            const appointments = await appointmentRepo.createQueryBuilder("appointment")
+                .leftJoinAndSelect("appointment.patient", "patient")
+                .leftJoinAndSelect("patient.assignedDoctor", "assignedDoctor")
+                .leftJoinAndSelect("appointment.service", "service")
+                .leftJoinAndSelect("appointment.operatory", "operatory")
+                .leftJoinAndSelect("appointment.doctorUser", "doctorUser")
+                .where("DATE(appointment.appointmentDate) BETWEEN DATE(:start) AND DATE(:end)", {
+                start: startDate,
+                end: endDate
+            })
+                .orderBy("appointment.appointmentDate", "DESC")
+                .getMany();
             return res.json(appointments);
         }
         catch (error) {

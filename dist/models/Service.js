@@ -19,6 +19,8 @@ let Service = class Service {
     name;
     price;
     serviceType;
+    isPerUnit;
+    unit;
     doctor;
     description;
     appointments;
@@ -41,6 +43,14 @@ __decorate([
     (0, typeorm_1.Column)({ type: "varchar", default: "Treatment" }),
     __metadata("design:type", String)
 ], Service.prototype, "serviceType", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "boolean", default: false }),
+    __metadata("design:type", Boolean)
+], Service.prototype, "isPerUnit", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "varchar", nullable: true }),
+    __metadata("design:type", String)
+], Service.prototype, "unit", void 0);
 __decorate([
     (0, typeorm_1.ManyToOne)(() => User_1.User, (user) => user.services, { eager: true, nullable: true }),
     __metadata("design:type", User_1.User)

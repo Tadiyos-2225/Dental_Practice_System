@@ -40,4 +40,10 @@ export const AppDataSource = new DataSource({
   ],
   synchronize: true,
   logging: true,
+  extra: {
+    connectionTimeoutMillis: 30000,
+    idleTimeoutMillis: 30000,
+    max: 10,
+    min: 2,
+  },
 });

@@ -41,7 +41,7 @@ export class BillingController {
   // 2. RECORD PARTIAL PAYMENT
   static async recordPayment(req: Request, res: Response) {
     try {
-      const { requestedServiceId, amountPaid, method, bankName } = req.body;
+      const { requestedServiceId, amountPaid, method, bankName, quantity } = req.body;
 
       const service = await requestedServiceRepo.findOne({
         where: { id: requestedServiceId },
@@ -51,16 +51,25 @@ export class BillingController {
       if (!service) return res.status(404).json({ message: "Requested service not found" });
 
       const amount = Number(amountPaid);
+      const qty = Number(quantity) || Number(service.quantity) || 1;
+      const unitPrice = Number(service.baseService?.price || service.due_balance || 0);
+      const serviceCost = unitPrice * qty;
+      
+      // Update quantity if provided
+      if (quantity !== undefined) {
+        service.quantity = qty;
+      }
+      
       const newPaidBalance = Number(service.paid_balance) + amount;
-      const remaining = Number(service.due_balance) - newPaidBalance;
+      const remaining = serviceCost - newPaidBalance;
 
       // Create payment record
       const payment = paymentRepo.create({
         patient: service.patient,
         requestedService: service,
         amountPaid: amount,
-        serviceCost: service.due_balance,
-        remainingBalance: remaining,
+        serviceCost,
+        remainingBalance: Math.max(remaining, 0),
         method: method || "Cash",
         bankName: bankName || undefined
       });
@@ -70,6 +79,7 @@ export class BillingController {
       // Update service balance
       service.paid_balance = newPaidBalance;
       service.payment_status = remaining <= 0 ? "Paid" : "Partial";
+      service.due_balance = Math.max(serviceCost - newPaidBalance, 0);
       await requestedServiceRepo.save(service);
 
       return res.json({

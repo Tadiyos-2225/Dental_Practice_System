@@ -54,6 +54,17 @@ class ReportController {
                 const ftNumbers = Array.from(new Set((service.payments || []).map(p => p.ftNumber).filter(Boolean)));
                 const companyNames = Array.from(new Set((service.payments || []).map(p => p.companyName).filter(Boolean)));
                 const notes = Array.from(new Set((service.payments || []).map(p => p.note).filter(Boolean)));
+                let cashPaid = 0;
+                let bankPaid = 0;
+                let creditPaid = 0;
+                (service.payments || []).forEach(p => {
+                    if (p.method === 'Cash')
+                        cashPaid += Number(p.amountPaid || 0);
+                    else if (p.method === 'Bank')
+                        bankPaid += Number(p.amountPaid || 0);
+                    else if (p.method === 'Credit')
+                        creditPaid += Number(p.amountPaid || 0);
+                });
                 return {
                     id: service.id,
                     cardNumber: service.patient?.cardNumber || "N/A",
@@ -70,6 +81,9 @@ class ReportController {
                     ftNumber: ftNumbers.length > 0 ? ftNumbers.join(", ") : null,
                     companyName: companyNames.length > 0 ? companyNames.join(", ") : null,
                     note: notes.length > 0 ? notes.join(", ") : null,
+                    cashPaid,
+                    bankPaid,
+                    creditPaid,
                     paymentStatus: service.payment_status || "Unpaid",
                     createdAt: service.updatedAt,
                 };
@@ -120,6 +134,17 @@ class ReportController {
                 const ftNumbers = Array.from(new Set((service.payments || []).map(p => p.ftNumber).filter(Boolean)));
                 const companyNames = Array.from(new Set((service.payments || []).map(p => p.companyName).filter(Boolean)));
                 const notes = Array.from(new Set((service.payments || []).map(p => p.note).filter(Boolean)));
+                let cashPaid = 0;
+                let bankPaid = 0;
+                let creditPaid = 0;
+                (service.payments || []).forEach(p => {
+                    if (p.method === 'Cash')
+                        cashPaid += Number(p.amountPaid || 0);
+                    else if (p.method === 'Bank')
+                        bankPaid += Number(p.amountPaid || 0);
+                    else if (p.method === 'Credit')
+                        creditPaid += Number(p.amountPaid || 0);
+                });
                 return {
                     id: service.id,
                     cardNumber: service.patient?.cardNumber || "N/A",
@@ -136,6 +161,9 @@ class ReportController {
                     ftNumber: ftNumbers.length > 0 ? ftNumbers.join(", ") : null,
                     companyName: companyNames.length > 0 ? companyNames.join(", ") : null,
                     note: notes.length > 0 ? notes.join(", ") : null,
+                    cashPaid,
+                    bankPaid,
+                    creditPaid,
                     paymentStatus: service.payment_status || "Unpaid",
                     createdAt: service.updatedAt,
                 };
@@ -178,6 +206,17 @@ class ReportController {
                 // Extract bank names and ft numbers from payments
                 const bankNames = Array.from(new Set((service.payments || []).map(p => p.bankName).filter(Boolean)));
                 const ftNumbers = Array.from(new Set((service.payments || []).map(p => p.ftNumber).filter(Boolean)));
+                let cashPaid = 0;
+                let bankPaid = 0;
+                let creditPaid = 0;
+                (service.payments || []).forEach(p => {
+                    if (p.method === 'Cash')
+                        cashPaid += Number(p.amountPaid || 0);
+                    else if (p.method === 'Bank')
+                        bankPaid += Number(p.amountPaid || 0);
+                    else if (p.method === 'Credit')
+                        creditPaid += Number(p.amountPaid || 0);
+                });
                 return {
                     cardNumber: service.patient?.cardNumber || "N/A",
                     patientName: service.patient
@@ -191,6 +230,9 @@ class ReportController {
                     method,
                     bankName: bankNames.length > 0 ? bankNames.join(", ") : null,
                     ftNumber: ftNumbers.length > 0 ? ftNumbers.join(", ") : null,
+                    cashPaid,
+                    bankPaid,
+                    creditPaid,
                     paymentStatus: service.payment_status || "Unpaid",
                     createdAt: service.updatedAt,
                 };
@@ -259,6 +301,7 @@ class ReportController {
                 qb.andWhere("CAST(patient.cardNumber AS TEXT) LIKE :cn", { cn: `%${cardNumber}%` });
             const payments = await qb.orderBy("payment.createdAt", "DESC").getMany();
             const dailyMap = {};
+            const methodTotals = {};
             let totalPaid = 0;
             for (const p of payments) {
                 const key = new Date(p.createdAt).toISOString().slice(0, 10);
@@ -266,13 +309,20 @@ class ReportController {
                     dailyMap[key] = { totalPaid: 0, count: 0 };
                 dailyMap[key].totalPaid += Number(p.amountPaid || 0);
                 dailyMap[key].count += 1;
+                const method = p.method || 'Unknown';
+                methodTotals[method] = (methodTotals[method] || 0) + Number(p.amountPaid || 0);
                 totalPaid += Number(p.amountPaid || 0);
             }
             const daily = Object.keys(dailyMap)
                 .sort()
                 .map((d) => ({ date: d, totalPaid: dailyMap[d].totalPaid, count: dailyMap[d].count }));
+            const methodBreakdown = Object.keys(methodTotals).map(method => ({
+                method,
+                totalPaid: methodTotals[method]
+            }));
             const response = {
                 totals: { totalPaid, count: payments.length },
+                methodBreakdown,
                 daily,
                 payments: payments.map((p) => ({
                     id: p.id,

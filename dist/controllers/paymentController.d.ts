@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 export declare class PaymentController {
     /** 🧾 Create a new payment and update remaining balance */
     static create(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    /** 💳 Create split payment across multiple methods for a single invoice */
+    static createSplit(req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
     /** 🔄 Centralized method to sync RequestedService balances and status */
     static syncRequestedService(requestedServiceId: number): Promise<void>;
     /** 💰 Total balance for a given patient */

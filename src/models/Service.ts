@@ -20,6 +20,12 @@ export class Service {
   @Column({ type: "varchar", default: "Treatment" })
   serviceType: ServiceType;
 
+  @Column({ type: "boolean", default: false })
+  isPerUnit: boolean;
+
+  @Column({ type: "varchar", nullable: true })
+  unit: string;
+
   @ManyToOne(() => User, (user) => user.services, { eager: true, nullable: true })
   doctor: User;
 
