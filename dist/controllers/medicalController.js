@@ -32,8 +32,16 @@ class MedicalController {
                 missingFields.push("patientId");
             if (!doctorId || String(doctorId).trim() === "")
                 missingFields.push("doctorId");
-            if (!chiefComplaint || String(chiefComplaint).trim() === "")
+            const patient = await patientRepo.findOne({
+                where: { id: patientId },
+                relations: ["medicalRecords"]
+            });
+            if (!patient)
+                return res.status(404).json({ success: false, message: "Patient not found" });
+            const isFirstVisit = !patient.medicalRecords || patient.medicalRecords.length === 0;
+            if (isFirstVisit && (!chiefComplaint || String(chiefComplaint).trim() === "")) {
                 missingFields.push("chiefComplaint");
+            }
             if (missingFields.length > 0) {
                 return res.status(400).json({
                     success: false,
@@ -110,10 +118,7 @@ class MedicalController {
                 filename: file.originalname,
                 url: `/uploads/medical_records/${file.filename}`
             })) || [];
-            const patient = await patientRepo.findOneBy({ id: patientId });
             const doctor = await userRepo.findOneBy({ id: doctorId });
-            if (!patient)
-                return res.status(404).json({ success: false, message: "Patient not found" });
             if (!doctor)
                 return res.status(404).json({ success: false, message: "Doctor not found" });
             let requestedServices = [];
@@ -133,6 +138,29 @@ class MedicalController {
                         serviceQuantitiesMap[numKey] = Math.max(Number(value) || 1, 1);
                     }
                 }
+            }
+            // ✅ PREVENT EMPTY RECORDS: Ensure at least one meaningful field has content
+            const hasTextContent = [
+                description, chiefComplaint, historyOfPresentIllness,
+                pastMedicalHistory, pastDentalHistory, extraOralExamination,
+                intraOralExamination, prescribedMedicine, dosage
+            ].some(val => typeof val === "string" && val.trim().length > 0);
+            const hasToothData = parsedToothData && typeof parsedToothData === "object" && Object.keys(parsedToothData).length > 0;
+            const hasServices = cleanedServiceIds.length > 0;
+            const hasMedications = Array.isArray(parsedMedications) && parsedMedications.some((m) => m && typeof m.drug === "string" && m.drug.trim().length > 0);
+            const hasProcedures = Array.isArray(parsedProcedures) && parsedProcedures.length > 0;
+            const hasTreatmentPlan = Array.isArray(parsedTreatmentPlan) && parsedTreatmentPlan.length > 0;
+            const hasFiles = (uploadedFiles || []).length > 0;
+            const parsedVitalsForCheck = safeParse(vitalSigns, null);
+            const sanitizedVitalsForCheck = buildVitalPayload(parsedVitalsForCheck);
+            const hasVitalSigns = sanitizedVitalsForCheck && Object.keys(sanitizedVitalsForCheck).length > 0;
+            const hasAnyContent = hasTextContent || hasToothData || hasServices || hasMedications ||
+                hasProcedures || hasTreatmentPlan || hasFiles || hasVitalSigns;
+            if (!hasAnyContent) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Cannot create empty medical record. Please provide at least one piece of clinical information (diagnosis, notes, services, chart data, etc.).",
+                });
             }
             if (cleanedServiceIds.length > 0) {
                 const originalServices = await serviceRepo.findBy({ id: (0, typeorm_1.In)(cleanedServiceIds) });
@@ -250,7 +278,8 @@ class MedicalController {
                 treatmentPlan: parsedTreatmentPlan,
                 toothData: parsedToothData,
                 documents: filePaths,
-                vitalSigns: formattedVitals
+                vitalSigns: formattedVitals,
+                mobilityGrading: req.body.mobilityGrading || null
             });
             const tempRecord = await medicalRepo.save(record);
             const savedRecord = await medicalRepo.findOne({
@@ -316,9 +345,12 @@ class MedicalController {
                         appointment.status = "Completed";
                         appointment.checkInStatus = "Seen";
                         await appointmentRepo.save(appointment);
-                        // Update patient status to Completed
-                        patient.status = "Completed";
-                        await patientRepo.save(patient);
+                        // Update patient status only if they are not Inactive (card-expired patients
+                        // keep Inactive status until Card Renewal payment is made which sets Active).
+                        if (patient.status !== "Inactive") {
+                            patient.status = "Completed";
+                            await patientRepo.save(patient);
+                        }
                     }
                 }
             }
@@ -555,6 +587,8 @@ class MedicalController {
                     await vitalRepo.save(vital);
                 }
             }
+            if (req.body.mobilityGrading !== undefined)
+                record.mobilityGrading = req.body.mobilityGrading;
             if (treatmentPlan !== undefined) {
                 const parsedTreatmentPlan = typeof treatmentPlan === 'string' ? JSON.parse(treatmentPlan) : treatmentPlan;
                 // Identify new planned services that aren't already requested for this record
@@ -593,9 +627,12 @@ class MedicalController {
                     }));
                     if (labRequests.length > 0) {
                         await labResultRepo.save(labRequests);
-                        // If lab is requested, set patient status to "Seen"
-                        record.patient.status = "Seen";
-                        await patientRepo.save(record.patient);
+                        // If lab is requested, set patient status to "Seen" (unless card expired/Inactive —
+                        // Inactive patients must pay Card Renewal first to become Active again).
+                        if (record.patient.status !== "Inactive") {
+                            record.patient.status = "Seen";
+                            await patientRepo.save(record.patient);
+                        }
                     }
                 }
                 // Sync discounts/status to already-requested services from plan

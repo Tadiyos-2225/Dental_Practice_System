@@ -92,7 +92,7 @@ export class Patient {
 
   @Column({ 
     type: "enum", 
-    enum: ["New", "Seen", "Completed", "In Treatment", "Follow-up Required"], 
+    enum: ["New", "Active", "Inactive", "Seen", "Completed", "In Treatment", "Follow-up Required"], 
     default: "New" 
   })
   status: string;

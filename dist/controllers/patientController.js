@@ -710,7 +710,6 @@ class PatientController {
                 const totalUnpaidBalance = p.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
                 return {
                     ...p,
-                    status: PatientController.getPatientStatus(p),
                     totalUnpaidBalance
                 };
             });
@@ -732,7 +731,7 @@ class PatientController {
                 relations: ["assignedDoctor"],
                 order: { createdAt: "DESC" },
             });
-            const patientsWithStatus = patients.map((p) => ({ ...p, status: PatientController.getPatientStatus(p) }));
+            const patientsWithStatus = patients.map((p) => ({ ...p }));
             return res.status(200).json(patientsWithStatus);
         }
         catch (error) {
@@ -757,7 +756,7 @@ class PatientController {
                 where: { id: (0, typeorm_1.In)(patientIds) },
                 relations: ["assignedDoctor"],
             });
-            const patientsWithStatus = patients.map((p) => ({ ...p, status: PatientController.getPatientStatus(p) }));
+            const patientsWithStatus = patients.map((p) => ({ ...p }));
             return res.status(200).json(patientsWithStatus);
         }
         catch (error) {
@@ -973,7 +972,6 @@ class PatientController {
                 const totalUnpaidBalance = patient.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
                 return {
                     ...patient,
-                    status: PatientController.getPatientStatus(patient),
                     totalUnpaidBalance
                 };
             });

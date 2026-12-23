@@ -42,6 +42,9 @@ export class MedicalRecord {
   @Column({ nullable: true })
   fileUrl?: string;
 
+  @Column({ type: "enum", enum: ["G1", "G2", "G3"], nullable: true })
+  mobilityGrading?: "G1" | "G2" | "G3";
+
   @Column("json", { nullable: true })
   toothData?: any;
 

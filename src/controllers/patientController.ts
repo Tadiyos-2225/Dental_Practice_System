@@ -766,7 +766,6 @@ export class PatientController {
         const totalUnpaidBalance = p.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
         return { 
           ...p, 
-          status: PatientController.getPatientStatus(p),
           totalUnpaidBalance
         };
       });
@@ -789,7 +788,7 @@ export class PatientController {
         order: { createdAt: "DESC" },
       });
 
-      const patientsWithStatus = patients.map((p) => ({ ...p, status: PatientController.getPatientStatus(p) }));
+      const patientsWithStatus = patients.map((p) => ({ ...p }));
       return res.status(200).json(patientsWithStatus);
     } catch (error) {
       console.error("Error filtering patients by registration date:", error);
@@ -815,7 +814,7 @@ export class PatientController {
         relations: ["assignedDoctor"],
       });
 
-      const patientsWithStatus = patients.map((p) => ({ ...p, status: PatientController.getPatientStatus(p) }));
+      const patientsWithStatus = patients.map((p) => ({ ...p }));
       return res.status(200).json(patientsWithStatus);
     } catch (error) {
       console.error("Error filtering patients by appointment date:", error);
@@ -1063,7 +1062,6 @@ export class PatientController {
         const totalUnpaidBalance = patient.payments?.reduce((sum, payment) => sum + Number(payment.remainingBalance), 0) || 0;
         return {
           ...patient,
-          status: PatientController.getPatientStatus(patient),
           totalUnpaidBalance
         };
       });

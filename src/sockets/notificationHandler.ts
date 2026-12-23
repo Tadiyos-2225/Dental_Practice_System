@@ -11,8 +11,8 @@ export const initSocketServer = (server: HttpServer) => {
     
     io = new SocketIOServer(server, {
         cors: {
-            origin: [frontendUrl, "http://localhost:3000"], // Restrict to frontend URL
-            methods: ["GET", "POST", "PUT", "DELETE"],
+            origin: "*", // Allow all origins for development
+            methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
             credentials: true
         },
     });

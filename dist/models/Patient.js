@@ -148,7 +148,7 @@ __decorate([
 __decorate([
     (0, typeorm_1.Column)({
         type: "enum",
-        enum: ["New", "Seen", "Completed", "In Treatment", "Follow-up Required"],
+        enum: ["New", "Active", "Inactive", "Seen", "Completed", "In Treatment", "Follow-up Required"],
         default: "New"
     }),
     __metadata("design:type", String)

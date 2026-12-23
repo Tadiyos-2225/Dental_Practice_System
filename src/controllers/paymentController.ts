@@ -121,15 +121,20 @@ export class PaymentController {
       // 💳 Handle Card Issuance/Renewal logic
       const serviceName = requestedService.baseService.name.toLowerCase();
       if (serviceName.includes("patient card") || serviceName.includes("card renewal")) {
-        const currentDate = patient.serviceEndDate && new Date(patient.serviceEndDate) > new Date()
-          ? new Date(patient.serviceEndDate)
-          : new Date();
+        try {
+          const currentDate = patient.serviceEndDate && new Date(patient.serviceEndDate) > new Date()
+            ? new Date(patient.serviceEndDate)
+            : new Date();
 
-        const newEndDate = new Date(currentDate);
-        newEndDate.setFullYear(newEndDate.getFullYear() + 1);
+          const newEndDate = new Date(currentDate);
+          newEndDate.setFullYear(newEndDate.getFullYear() + 1);
 
-        patient.serviceEndDate = newEndDate;
-        await patientRepo.save(patient);
+          patient.serviceEndDate = newEndDate;
+          patient.status = "Active";
+          await patientRepo.save(patient);
+        } catch (cardErr) {
+          console.error("Failed to update patient card/status after payment:", cardErr);
+        }
       }
 
       const totalRemainingBalance = await PaymentController.getPatientTotalBalance(patientId);
@@ -253,13 +258,18 @@ export class PaymentController {
 
             const serviceName = requestedService.baseService.name.toLowerCase();
             if (serviceName.includes("patient card") || serviceName.includes("card renewal")) {
-                const currentDate = patient.serviceEndDate && new Date(patient.serviceEndDate) > new Date()
-                    ? new Date(patient.serviceEndDate)
-                    : new Date();
-                const newEndDate = new Date(currentDate);
-                newEndDate.setFullYear(newEndDate.getFullYear() + 1);
-                patient.serviceEndDate = newEndDate;
-                await patientRepo.save(patient);
+                try {
+                    const currentDate = patient.serviceEndDate && new Date(patient.serviceEndDate) > new Date()
+                        ? new Date(patient.serviceEndDate)
+                        : new Date();
+                    const newEndDate = new Date(currentDate);
+                    newEndDate.setFullYear(newEndDate.getFullYear() + 1);
+                    patient.serviceEndDate = newEndDate;
+                    patient.status = "Active";
+                    await patientRepo.save(patient);
+                } catch (cardErr) {
+                    console.error("Failed to update patient card/status after split payment:", cardErr);
+                }
             }
 
             const totalRemainingBalance = await PaymentController.getPatientTotalBalance(patientId);

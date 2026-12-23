@@ -19,6 +19,7 @@ export declare class MedicalRecord {
         dosage: string;
     }[];
     fileUrl?: string;
+    mobilityGrading?: "G1" | "G2" | "G3";
     toothData?: any;
     dosage?: string;
     vitalSigns?: {

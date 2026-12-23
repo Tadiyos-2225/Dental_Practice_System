@@ -8,8 +8,8 @@ const initSocketServer = (server) => {
     const frontendUrl = process.env.FRONTEND_URL || `http://${process.env.HOSTNAME || 'localhost'}:${process.env.FRONTEND_PORT || 3000}`;
     exports.io = new socket_io_1.Server(server, {
         cors: {
-            origin: [frontendUrl, "http://localhost:3000"], // Restrict to frontend URL
-            methods: ["GET", "POST", "PUT", "DELETE"],
+            origin: "*", // Allow all origins for development
+            methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
             credentials: true
         },
     });

@@ -29,6 +29,7 @@ let MedicalRecord = class MedicalRecord {
     prescribedMedicine;
     medications;
     fileUrl;
+    mobilityGrading;
     toothData;
     dosage;
     vitalSigns;
@@ -90,6 +91,10 @@ __decorate([
     (0, typeorm_1.Column)({ nullable: true }),
     __metadata("design:type", String)
 ], MedicalRecord.prototype, "fileUrl", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "enum", enum: ["G1", "G2", "G3"], nullable: true }),
+    __metadata("design:type", String)
+], MedicalRecord.prototype, "mobilityGrading", void 0);
 __decorate([
     (0, typeorm_1.Column)("json", { nullable: true }),
     __metadata("design:type", Object)
