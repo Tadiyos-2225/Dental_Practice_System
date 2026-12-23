@@ -8,7 +8,7 @@ import { toast } from "react-hot-toast";
 import {
   Download, Printer, FileText, AlertCircle, Loader2, ChevronLeft,
   Activity, ClipboardList, History, CreditCard, User, Scale, ExternalLink,
-  Edit, Calendar, ChevronDown, ChevronUp, Phone, Mail, MapPin,
+  Edit, Calendar, ChevronDown, ChevronUp, ChevronRight, Phone, Mail, MapPin,
   Pill, CheckCircle2, XCircle,
   Banknote, BadgeCheck, Image as ImageIcon, Stethoscope,
   Clock, FlaskConical, UserCog,
@@ -67,6 +67,7 @@ interface MedicalRecord {
   toothData?: Record<string, any>;
   createdAt: string;
   doctor?: { username?: string };
+  mobilityGrading?: 'G1' | 'G2' | 'G3';
 }
 
 interface DentalGap {
@@ -775,6 +776,87 @@ export default function PatientViewPage() {
                 )}
               </div>
             </div>
+
+            {/* Recent Clinical Records Summary */}
+            {records.length > 0 && (
+              <div className="bg-white rounded-[32px] border border-slate-100 shadow-sm overflow-hidden">
+                <SectionHeader 
+                  icon={<ClipboardList size={16} />} 
+                  title={`Recent Visits (${records.length})`} 
+                  color={C.primary} 
+                />
+                <div className="p-4 sm:p-6">
+                  <div className="space-y-2">
+                    {records
+                      .slice()
+                      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                      .slice(0, 5)
+                      .map((record) => {
+                        const mgColor = record.mobilityGrading === 'G1' ? '#22c55e' 
+                            : record.mobilityGrading === 'G2' ? '#f97316' 
+                            : record.mobilityGrading === 'G3' ? '#ef4444' 
+                            : null;
+                        const mgBg = record.mobilityGrading === 'G1' ? '#f0fdf4' 
+                            : record.mobilityGrading === 'G2' ? '#fff7ed' 
+                            : record.mobilityGrading === 'G3' ? '#fef2f2' 
+                            : null;
+                        return (
+                          <div 
+                            key={record.id}
+                            className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-100 hover:border-slate-300 transition-all hover:bg-slate-50 cursor-pointer"
+                            onClick={() => setActiveTab("clinical")}
+                          >
+                            <div className="flex items-center gap-3 flex-1 min-w-0">
+                              <div 
+                                className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+                                style={{ 
+                                  backgroundColor: mgColor ? `${mgColor}15` : '#f1f5f9',
+                                  border: mgColor ? `1px solid ${mgColor}33` : '1px solid #f1f5f9'
+                                }}
+                              >
+                                <Stethoscope size={16} style={{ color: mgColor || C.primary }} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="text-xs font-black text-slate-800 truncate">
+                                    {record.chiefComplaint || record.description || 'Clinical Visit'}
+                                  </p>
+                                  {record.mobilityGrading && (
+                                    <span 
+                                      className="shrink-0 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md"
+                                      style={{
+                                        backgroundColor: mgBg!,
+                                        color: mgColor!,
+                                        border: `1px solid ${mgColor}33`,
+                                      }}
+                                    >
+                                      M-{record.mobilityGrading}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[10px] font-bold text-slate-400 mt-0.5">
+                                  {new Date(record.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+                                  {record.doctor?.username && ` · Dr. ${record.doctor.username}`}
+                                </p>
+                              </div>
+                            </div>
+                            <ChevronRight size={18} className="text-slate-300 shrink-0" />
+                          </div>
+                        );
+                      })}
+                  </div>
+                  {records.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("clinical")}
+                      className="w-full mt-4 px-4 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-700 hover:bg-slate-50 border border-slate-100 transition-all"
+                    >
+                      View all {records.length} visits →
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1181,9 +1263,11 @@ export default function PatientViewPage() {
                         <RecordField label="Referred To" value={cert.referralTo} />
                       </div>
                     ) : null}
-                    {cert.medications && cert.medications.length > 0 && (
+                    {cert.type === 'Prescription' && cert.medications && cert.medications.length > 0 && (
                       <div className="mt-3">
-                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Prescribed Medications</p>
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                          <span className="text-red mr-1.5">Rx</span>Prescribed Medications · {cert.medications.length} item{cert.medications.length !== 1 ? 's' : ''}
+                        </p>
                         <ul className="list-disc pl-4 text-sm font-bold text-slate-600">
                           {cert.medications.map((m, i) => <li key={i}>{m.drug} - {m.dosage}</li>)}
                         </ul>
@@ -1379,21 +1463,63 @@ function RecordCard({ record }: { record: MedicalRecord }) {
     : [];
   const allDocs = [...(record.documents || []), ...(record.files || []), ...fileUrlDoc];
 
+  const mgColor = record.mobilityGrading === 'G1' ? '#22c55e' : record.mobilityGrading === 'G2' ? '#f97316' : record.mobilityGrading === 'G3' ? '#ef4444' : null;
+  const mgBg = record.mobilityGrading === 'G1' ? '#f0fdf4' : record.mobilityGrading === 'G2' ? '#fff7ed' : record.mobilityGrading === 'G3' ? '#fef2f2' : null;
+  const mgText = record.mobilityGrading === 'G1' ? '#15803d' : record.mobilityGrading === 'G2' ? '#c2410c' : record.mobilityGrading === 'G3' ? '#b91c1c' : null;
+  const mgSeverity = record.mobilityGrading === 'G1' ? 'MILD' : record.mobilityGrading === 'G2' ? 'MODERATE' : record.mobilityGrading === 'G3' ? 'SEVERE' : null;
+  const mgDesc = record.mobilityGrading === 'G1' ? 'Slight mobility — 1st degree' : record.mobilityGrading === 'G2' ? 'Moderate mobility — 2nd degree' : record.mobilityGrading === 'G3' ? 'Severe mobility — 3rd degree' : null;
+
   return (
-    <div className="record-card bg-white rounded-[32px] border border-slate-100 overflow-hidden shadow-sm">
+    <div
+      className="record-card bg-white rounded-[32px] overflow-hidden shadow-sm relative"
+      style={{
+        border: mgColor ? `1.5px solid ${mgColor}55` : '1px solid #f1f5f9',
+        boxShadow: mgColor
+          ? `0 1px 3px rgba(0,0,0,0.04), 0 0 0 1px ${mgColor}22`
+          : '0 1px 3px rgba(0,0,0,0.04)',
+      }}
+    >
+      {mgColor && (
+        <div
+          className="absolute top-0 left-0 right-0 h-2 z-10"
+          style={{
+            background: `linear-gradient(90deg, ${mgColor}ee, ${mgColor}, ${mgColor}cc, ${mgColor}ee)`,
+            boxShadow: `0 1px 8px ${mgColor}55`,
+          }}
+        />
+      )}
+      {mgColor && (
+        <div
+          className="absolute top-2 bottom-0 left-0 w-1 z-10"
+          style={{
+            background: `linear-gradient(180deg, ${mgColor}, ${mgColor}88)`,
+            borderRadius: '0 4px 4px 0',
+          }}
+        />
+      )}
       {/* Card header */}
       <button
         type="button"
         onClick={() => setExpanded(v => !v)}
-        className="w-full px-8 py-4 flex items-center justify-between bg-slate-50/80 border-b border-slate-100 hover:bg-slate-100/60 transition-colors"
+        className={`w-full px-8 py-4 flex items-center justify-between border-b border-slate-100 hover:bg-slate-100/60 transition-colors ${mgColor ? 'pt-5' : ''}`}
+        style={{ backgroundColor: mgBg ? `${mgBg}55` : 'rgba(248,250,252,0.8)' }}
       >
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 flex-wrap">
           <span
             className="text-[10px] font-black uppercase text-white px-4 py-1.5 rounded-xl"
             style={{ backgroundColor: C.primary }}
           >
             {new Date(record.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
           </span>
+          {record.mobilityGrading && (
+            <span
+              className="text-[10px] font-black uppercase text-white px-4 py-1.5 rounded-xl flex items-center gap-2 shadow-md"
+              style={{ backgroundColor: mgColor! }}
+            >
+              <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', backgroundColor: '#fff', boxShadow: '0 0 5px rgba(255,255,255,0.7)' }} />
+              MOBILITY {record.mobilityGrading}
+            </span>
+          )}
           {record.chiefComplaint && (
             <span className="text-sm font-bold text-slate-700 hidden md:block truncate max-w-xs">
               {record.chiefComplaint}
@@ -1410,7 +1536,58 @@ function RecordCard({ record }: { record: MedicalRecord }) {
 
       {/* Card body */}
       {expanded && (
-        <div className="p-8 space-y-8">
+        <div className={`p-8 space-y-8 ${mgColor ? 'pt-6' : ''}`}>
+
+          {record.mobilityGrading && (
+            <div
+              className="rounded-2xl border-2 p-5 flex flex-col md:flex-row items-start md:items-center gap-5"
+              style={{
+                backgroundColor: mgBg!,
+                borderColor: mgColor!,
+                boxShadow: `0 10px 30px -14px ${mgColor}55`,
+              }}
+            >
+              <div
+                className="h-20 w-20 rounded-full shrink-0 flex items-center justify-center text-white font-black"
+                style={{
+                  backgroundColor: mgColor!,
+                  fontSize: '40px',
+                  letterSpacing: '-0.04em',
+                  boxShadow: `0 0 0 5px ${mgColor}33, 0 8px 20px ${mgColor}44`,
+                }}
+              >
+                {record.mobilityGrading}
+              </div>
+              <div className="flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="px-3 py-1 rounded-full text-[9px] font-black tracking-[0.2em]"
+                    style={{ backgroundColor: `${mgColor}22`, color: mgText! }}
+                  >
+                    {mgSeverity}
+                  </span>
+                  <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400">
+                    Mobility Grade
+                  </span>
+                </div>
+                <p className="text-2xl font-black text-slate-900 leading-none">
+                  {record.mobilityGrading} <span style={{ color: mgText! }}>Mobility Assessment</span>
+                </p>
+                <p className="text-sm font-semibold text-slate-700">
+                  {mgDesc}. Recorded at this visit.
+                </p>
+              </div>
+              <div
+                className="shrink-0 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-white"
+                style={{
+                  backgroundColor: mgColor!,
+                  boxShadow: `0 4px 12px ${mgColor}44`,
+                }}
+              >
+                ✓ On Record
+              </div>
+            </div>
+          )}
 
           {/* Chief Complaint + History + Description */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

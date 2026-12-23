@@ -158,6 +158,7 @@ interface MedicalRecord {
   vitalSigns?: VitalSigns;
   procedures?: Procedure[];
   treatmentPlan?: TreatmentPlanItem[];
+  mobilityGrading?: 'G1' | 'G2' | 'G3';
 }
 
 interface Doctor {
@@ -411,7 +412,8 @@ function AssignedPatientsPage() {
             Authorization: `Bearer ${localStorage.getItem("token")}`
           },
           body: JSON.stringify({
-            ...certificateData
+            ...certificateData,
+            medications: certificateData.type === 'Prescription' ? certificateData.medications : null
           })
         });
         if (!res.ok) throw new Error("Failed to update certificate");
@@ -426,6 +428,7 @@ function AssignedPatientsPage() {
           },
           body: JSON.stringify({
             ...certificateData,
+            medications: certificateData.type === 'Prescription' ? certificateData.medications : null,
             patientId: patient.id,
             doctorId,
             recordId
@@ -471,7 +474,7 @@ function AssignedPatientsPage() {
     const printWindow = window.open("", "_blank", "width=800,height=900");
     if (!printWindow) return;
 
-    const medicationsHtml = cert.medications?.length > 0
+    const medicationsHtml = cert.type === 'Prescription' && cert.medications?.length > 0
       ? `
         <div class="section-block">
           <div class="block-label">Prescribed Medications:</div>
@@ -689,6 +692,7 @@ function AssignedPatientsPage() {
       vitalSigns: record.vitalSigns || { bp: "", pulse: "", temp: "", rr: "", spo2: "", weight: "", height: "", bmi: "" },
       procedures: record.procedures || [],
       treatmentPlan: record.treatmentPlan || [],
+      mobilityGrading: record.mobilityGrading || undefined,
     });
   };
 
@@ -741,6 +745,7 @@ function AssignedPatientsPage() {
       data.append("discounts", JSON.stringify(formData.discounts));
       data.append("serviceQuantities", JSON.stringify(formData.serviceQuantities));
       data.append("urgency", formData.urgency);
+      if (formData.mobilityGrading) data.append("mobilityGrading", formData.mobilityGrading);
       data.append("followUpDate", formData.followUpDate);
       // follow-up appointments do not require a service
       data.append("chiefComplaint", formData.chiefComplaint);
@@ -769,7 +774,78 @@ function AssignedPatientsPage() {
         throw new Error(err.message || "Operation failed");
       }
 
-      toast.success(editingRecord ? "Entry updated" : "Entry created");
+      if (formData.mobilityGrading) {
+        const mgColor = formData.mobilityGrading === 'G1' ? '#22c55e' : formData.mobilityGrading === 'G2' ? '#f97316' : '#ef4444';
+        const mgSeverity = formData.mobilityGrading === 'G1' ? 'MILD' : formData.mobilityGrading === 'G2' ? 'MODERATE' : 'SEVERE';
+        toast((t) => (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '14px',
+              padding: '12px 16px',
+              background: '#fff',
+              borderRadius: '14px',
+              boxShadow: '0 12px 30px rgba(0,0,0,0.15)',
+              border: `1.5px solid ${mgColor}44`,
+              minWidth: '320px',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '50%',
+                backgroundColor: mgColor,
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '24px',
+                fontWeight: 900,
+                letterSpacing: '-0.04em',
+                boxShadow: `0 0 0 4px ${mgColor}33, 0 6px 16px ${mgColor}55`,
+                flexShrink: 0,
+              }}
+            >
+              {formData.mobilityGrading}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+                <span style={{
+                  fontSize: '9px',
+                  fontWeight: 900,
+                  letterSpacing: '0.2em',
+                  color: mgColor,
+                  textTransform: 'uppercase',
+                }}>
+                  ✓ {mgSeverity}
+                </span>
+                <span style={{
+                  fontSize: '9px',
+                  fontWeight: 900,
+                  letterSpacing: '0.2em',
+                  color: '#9ca3af',
+                  textTransform: 'uppercase',
+                }}>
+                  Mobility Saved
+                </span>
+              </div>
+              <p style={{
+                fontSize: '13px',
+                fontWeight: 900,
+                color: '#111827',
+                margin: 0,
+                lineHeight: 1.2,
+              }}>
+                Record {editingRecord ? 'updated' : 'created'} — Mobility <span style={{ color: mgColor }}>{formData.mobilityGrading}</span> recorded
+              </p>
+            </div>
+          </div>
+        ), { duration: 5000, style: { background: 'transparent', padding: 0, boxShadow: 'none' } });
+      } else {
+        toast.success(editingRecord ? "Entry updated" : "Entry created");
+      }
       setCreatingForPatient(null);
       resetForm();
       fetchData();
@@ -1112,7 +1188,7 @@ function AssignedPatientsPage() {
                <div style="font-size: 13px; font-weight: 600;">
                  ${(record.toothData ? Object.entries(record.toothData) : []).filter(([_, status]) => getDominantStatus(status) !== 'Healthy').map(([num, status]) => {
         const dom = getDominantStatus(status);
-        const surfaceDetails = (typeof status === 'object')
+        const surfaceDetails = (status && typeof status === 'object')
           ? Object.entries(status).filter(([surf, s]) => s !== 'Healthy').map(([surf, s]) => `${surf}: ${s}`).join(', ')
           : dom;
         return `
@@ -1764,13 +1840,129 @@ function AssignedPatientsPage() {
 
               {activeHistoryTab === "records" && (
                 <div className="space-y-8">
-                  {viewingPatient.medicalRecords.length > 0 ? viewingPatient.medicalRecords.map((record) => (
-                    <div key={record.id} className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-6 relative overflow-hidden group">
-                      <div className="absolute top-0 right-0 bg-gray-50 text-gray-400 px-6 py-2 rounded-bl-2xl font-black text-[10px] uppercase tracking-widest">
-                        {new Date(record.createdAt).toLocaleDateString()}
+                  {viewingPatient.medicalRecords.length > 0 ? viewingPatient.medicalRecords.map((record) => {
+                    const mgColor = record.mobilityGrading === 'G1' ? '#22c55e' : record.mobilityGrading === 'G2' ? '#f97316' : record.mobilityGrading === 'G3' ? '#ef4444' : null;
+                    const mgBg = record.mobilityGrading === 'G1' ? '#f0fdf4' : record.mobilityGrading === 'G2' ? '#fff7ed' : record.mobilityGrading === 'G3' ? '#fef2f2' : null;
+                    const mgText = record.mobilityGrading === 'G1' ? '#15803d' : record.mobilityGrading === 'G2' ? '#c2410c' : record.mobilityGrading === 'G3' ? '#b91c1c' : null;
+                    const mgSeverity = record.mobilityGrading === 'G1' ? 'MILD' : record.mobilityGrading === 'G2' ? 'MODERATE' : record.mobilityGrading === 'G3' ? 'SEVERE' : null;
+                    const mgDesc = record.mobilityGrading === 'G1' ? 'Slight mobility — 1st degree' : record.mobilityGrading === 'G2' ? 'Moderate mobility — 2nd degree' : record.mobilityGrading === 'G3' ? 'Severe mobility — 3rd degree' : null;
+                    return (
+                    <div
+                      key={record.id}
+                      className={`bg-white rounded-2xl shadow-sm border space-y-6 relative overflow-hidden group ${mgColor ? 'ring-1' : 'border-gray-100'}`}
+                      style={{
+                        padding: '2rem',
+                        borderColor: mgColor || '#f3f4f6',
+                        boxShadow: mgColor
+                          ? `0 1px 3px rgba(0,0,0,0.04), 0 0 0 1px ${mgColor}22`
+                          : '0 1px 3px rgba(0,0,0,0.04)',
+                      }}
+                    >
+                      {mgColor && (
+                        <div
+                          className="absolute top-0 left-0 right-0 h-2.5"
+                          style={{
+                            background: `linear-gradient(90deg, ${mgColor}ee, ${mgColor}, ${mgColor}cc, ${mgColor}ee)`,
+                            boxShadow: `0 1px 8px ${mgColor}55`,
+                          }}
+                        />
+                      )}
+                      {mgColor && (
+                        <div
+                          className="absolute top-2.5 bottom-0 left-0 w-1.5"
+                          style={{
+                            background: `linear-gradient(180deg, ${mgColor}, ${mgColor}88)`,
+                            borderRadius: '0 4px 4px 0',
+                          }}
+                        />
+                      )}
+
+                      <div className="absolute top-0 right-0 flex items-center gap-0 z-10">
+                        {record.mobilityGrading && (
+                          <div
+                            className="px-5 py-2.5 font-black text-[11px] uppercase tracking-widest text-white flex items-center gap-2 shadow-md"
+                            style={{
+                              backgroundColor: mgColor!,
+                              borderBottomLeftRadius: '14px',
+                            }}
+                          >
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                width: 11,
+                                height: 11,
+                                borderRadius: '50%',
+                                backgroundColor: '#fff',
+                                boxShadow: '0 0 8px rgba(255,255,255,0.8)',
+                              }}
+                            />
+                            <span style={{ letterSpacing: '0.12em' }}>MOBILITY {record.mobilityGrading}</span>
+                          </div>
+                        )}
+                        {!record.mobilityGrading && (
+                          <span className="bg-gray-50 text-gray-400 px-6 py-2.5 rounded-bl-2xl font-black text-[10px] uppercase tracking-widest">
+                            {new Date(record.createdAt).toLocaleDateString()}
+                          </span>
+                        )}
+                        {record.mobilityGrading && (
+                          <span className="bg-gray-50/95 text-gray-500 px-5 py-2.5 font-black text-[10px] uppercase tracking-widest border-l border-gray-100">
+                            {new Date(record.createdAt).toLocaleDateString()}
+                          </span>
+                        )}
                       </div>
 
-                      <div className="flex justify-between items-start">
+                      {record.mobilityGrading && (
+                        <div
+                          className="mt-4 rounded-2xl border-2 p-5 flex flex-col md:flex-row items-start md:items-center gap-5"
+                          style={{
+                            backgroundColor: mgBg!,
+                            borderColor: mgColor!,
+                            boxShadow: `0 10px 30px -14px ${mgColor}55`,
+                          }}
+                        >
+                          <div
+                            className="h-20 w-20 rounded-full shrink-0 flex items-center justify-center text-white font-black"
+                            style={{
+                              backgroundColor: mgColor!,
+                              fontSize: '40px',
+                              letterSpacing: '-0.04em',
+                              boxShadow: `0 0 0 5px ${mgColor}33, 0 8px 20px ${mgColor}44`,
+                            }}
+                          >
+                            {record.mobilityGrading}
+                          </div>
+                          <div className="flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className="px-3 py-1 rounded-full text-[9px] font-black tracking-[0.2em]"
+                                style={{ backgroundColor: `${mgColor}22`, color: mgText! }}
+                              >
+                                {mgSeverity}
+                              </span>
+                              <span className="text-[9px] font-black uppercase tracking-[0.2em] text-gray-400">
+                                Mobility Grade
+                              </span>
+                            </div>
+                            <p className="text-2xl font-black text-gray-900 leading-none">
+                              {record.mobilityGrading} <span style={{ color: mgText! }}>Mobility Assessment</span>
+                            </p>
+                            <p className="text-sm font-semibold text-gray-700">
+                              {mgDesc}. Recorded at this visit.
+                            </p>
+                          </div>
+                          <div
+                            className="shrink-0 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-white"
+                            style={{
+                              backgroundColor: mgColor!,
+                              boxShadow: `0 4px 12px ${mgColor}44`,
+                            }}
+                          >
+                            ✓ Saved
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex justify-between items-start pt-2">
                         <h3 className="font-black text-gray-800 flex items-center gap-2">
                           <FileTextIcon className="text-red" size={18} /> Clinical Findings
                         </h3>
@@ -2016,7 +2208,7 @@ function AssignedPatientsPage() {
                         </div>
                       )}
                     </div>
-                  )) : (
+                    )}) : (
                     <div className="p-20 text-center text-gray-400 font-bold uppercase text-xs tracking-widest">No previous medical records found.</div>
                   )}
 
@@ -2037,6 +2229,17 @@ function AssignedPatientsPage() {
                               <div>
                                 <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{cert.type}</p>
                                 <p className="text-xs font-bold text-gray-700">{new Date(cert.startDate).toLocaleDateString()} - {new Date(cert.endDate).toLocaleDateString()}</p>
+                                {cert.type === 'Referral' && cert.referralTo && (
+                                    <p className="text-[10px] font-bold text-gray-500 mt-1">To: {cert.referralTo}</p>
+                                )}
+                                {cert.type === 'Sick Leave' && cert.restDays > 0 && (
+                                    <p className="text-[10px] font-bold text-gray-500 mt-1">{cert.restDays} Days Rest</p>
+                                )}
+                                {cert.type === 'Prescription' && cert.medications?.length > 0 && (
+                                    <p className="text-[10px] font-bold text-gray-500 mt-1">
+                                      <span className="text-red font-black uppercase tracking-widest">Rx</span> · {cert.medications.length} Drug{cert.medications.length !== 1 ? 's' : ''}
+                                    </p>
+                                )}
                               </div>
                               <div className="flex items-center gap-2">
                                 <button

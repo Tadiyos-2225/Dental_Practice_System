@@ -61,15 +61,42 @@ export default function ToothChartTab({ medicalRecords = [], doctorUsername = 'A
                                 [...medicalRecords]
                                     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
                                     .slice(0, 10)
-                                    .map((rec) => (
-                                        <div key={rec.id} className="p-4 hover:bg-gray-50 transition-all cursor-default">
-                                            <p className="text-xs font-bold text-gray-900 mb-1">{rec.description || rec.chiefComplaint || 'Clinical Visit'}</p>
-                                            <div className="flex justify-between items-center mt-1">
-                                                <p className="text-[10px] font-bold text-gray-400">{new Date(rec.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
-                                                <p className="text-[9px] font-black text-gray-900 uppercase bg-gray-100 px-2 py-0.5 rounded mr-1">Dr. {rec.doctor?.username || doctorUsername}</p>
+                                    .map((rec) => {
+                                        const mgColor = rec.mobilityGrading === 'G1' ? '#22c55e' 
+                                            : rec.mobilityGrading === 'G2' ? '#f97316' 
+                                            : rec.mobilityGrading === 'G3' ? '#ef4444' 
+                                            : null;
+                                        const mgBg = rec.mobilityGrading === 'G1' ? '#f0fdf4' 
+                                            : rec.mobilityGrading === 'G2' ? '#fff7ed' 
+                                            : rec.mobilityGrading === 'G3' ? '#fef2f2' 
+                                            : null;
+                                        return (
+                                            <div key={rec.id} className="p-4 hover:bg-gray-50 transition-all cursor-default space-y-2">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <p className="text-xs font-bold text-gray-900 leading-snug">
+                                                        {rec.description || rec.chiefComplaint || 'Clinical Visit'}
+                                                    </p>
+                                                    {rec.mobilityGrading && (
+                                                        <span
+                                                            className="shrink-0 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md"
+                                                            style={{
+                                                                backgroundColor: mgBg!,
+                                                                color: mgColor!,
+                                                                border: `1px solid ${mgColor}33`,
+                                                            }}
+                                                            title={`Mobility ${rec.mobilityGrading}`}
+                                                        >
+                                                            M-{rec.mobilityGrading}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex justify-between items-center gap-2">
+                                                    <p className="text-[10px] font-bold text-gray-400">{new Date(rec.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                                                    <p className="text-[9px] font-black text-gray-900 uppercase bg-gray-100 px-2 py-0.5 rounded">Dr. {rec.doctor?.username || doctorUsername}</p>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))
+                                        );
+                                    })
                             ) : (
                                 <div className="p-10 text-center flex flex-col items-center gap-3">
                                     <div className="h-10 w-10 bg-gray-50 rounded-full flex items-center justify-center">

@@ -54,6 +54,7 @@ export interface ConsultationFormData {
     vitalSigns: VitalSigns
     procedures: Procedure[]
     treatmentPlan: TreatmentPlanItem[]
+    mobilityGrading?: "G1" | "G2" | "G3"
 }
 
 interface ConsultationContextType {

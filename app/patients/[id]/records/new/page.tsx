@@ -38,6 +38,7 @@ export default function NewRecordPage() {
   const [services,  setServices]  = useState<Service[]>([]);
   const [loading,   setLoading]   = useState(false);
   const [doctorId,  setDoctorId]  = useState("");
+  const [isFirstVisit, setIsFirstVisit] = useState(true);
 
   const [form, setForm] = useState({
     chiefComplaint:          "",
@@ -73,7 +74,18 @@ export default function NewRecordPage() {
       .then(r => r.ok ? r.json() : [])
       .then(setServices)
       .catch(() => {});
-  }, []);
+
+    if (patientId) {
+      authFetch(`${BASE_API_URL}/patients/${patientId}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data && data.medicalRecords && data.medicalRecords.length > 0) {
+            setIsFirstVisit(false);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [patientId]);
 
   /* ── Handlers ── */
   const field = (key: keyof typeof form) =>
@@ -92,7 +104,7 @@ export default function NewRecordPage() {
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.chiefComplaint.trim()) { toast.error("Chief Complaint is required"); return; }
+    if (isFirstVisit && !form.chiefComplaint.trim()) { toast.error("Chief Complaint is required"); return; }
     if (!doctorId) { toast.error("Doctor session not found — please log in again"); return; }
 
     setLoading(true);
@@ -189,11 +201,11 @@ export default function NewRecordPage() {
               <div className="space-y-6">
                 
                 {/* Chief Complaint */}
-                <FormField label="Chief Complaint *" required>
+                <FormField label="Chief Complaint *" required={isFirstVisit}>
                   <input
                     value={form.chiefComplaint}
                     onChange={field("chiefComplaint")}
-                    required
+                    required={isFirstVisit}
                     placeholder="Primary reason for visit…"
                     className="w-full border-2 border-slate-100 rounded-2xl px-4 py-3 text-sm font-bold focus:border-red-400 outline-none"
                   />

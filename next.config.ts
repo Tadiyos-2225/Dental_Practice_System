@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ['192.168.0.199'],
+  allowedDevOrigins: ['loalhost:3000', 'http://localhost:3000'],
 };
 
 export default nextConfig;

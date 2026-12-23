@@ -6,7 +6,7 @@ import { useConsultation } from './ConsultationContext'
 export default function DiagnosticTab() {
     const { formData, setFormData } = useConsultation()
 
-    const labels = [
+    const labels: { label: string; key: string; placeholder: string; minHeight: string; required?: boolean }[] = [
         { label: 'Chief Complaint', key: 'chiefComplaint', placeholder: "Patient's primary reason for visiting...", minHeight: '120px', required: true },
         { label: 'History of Present Illness (HPI)', key: 'historyOfPresentIllness', placeholder: "Details about the current illness...", minHeight: '120px', required: true },
         { label: 'Past Medical History', key: 'pastMedicalHistory', placeholder: "Relevant past medical conditions...", minHeight: '100px' },
@@ -20,7 +20,12 @@ export default function DiagnosticTab() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {labels.slice(0, 2).map((field) => (
                     <div key={field.key} className="space-y-3">
-                        <label className="text-xs font-black text-gray-500 uppercase tracking-widest">{field.label}</label>
+                        <label className="text-xs font-black text-gray-500 uppercase tracking-widest flex items-center gap-2">
+                            {field.label}
+                            {field.required && (
+                                <span className="px-2 py-0.5 rounded-md bg-red text-white text-[9px] font-black tracking-widest">REQUIRED</span>
+                            )}
+                        </label>
                         <textarea
                             placeholder={field.placeholder}
                             className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl min-h-[120px] focus:bg-white focus:ring-4 focus:ring-gray-100 focus:border-gray-400 outline-none text-sm font-medium transition-all"

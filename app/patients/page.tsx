@@ -387,7 +387,7 @@ export default function PatientsPage() {
           </>
           )}
 
-          {selectedIds.length > 0 && currentUser?.role.name === "Admin" && (
+          {selectedIds.length > 0 && (currentUser?.role.name === "Admin" || currentUser?.role.name === "Cashier") &&(
             <button
               onClick={handleBatchDelete}
               className="flex items-center gap-2 bg-red-600 text-white px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-bold hover:bg-red-700 transition-all shadow-sm active:scale-95 animate-in fade-in zoom-in duration-200 w-full md:w-auto justify-center"
@@ -559,7 +559,7 @@ export default function PatientsPage() {
                         )}
 
                         {/* Renew Card button - Only for Inactive */}
-                        {patient.status === "Inactive" && (
+                        {patient.status === "Inactive" && (currentUser?.role.name === "Admin" || currentUser?.role.name === "Cashier") && (
                           <button
                             onClick={() => router.push(`/payments?patientId=${patient.id}&service=Card%20Renewal`)}
                             className="bg-red text-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95 flex items-center gap-1 sm:gap-1.5"
@@ -676,8 +676,8 @@ export default function PatientsPage() {
                       <Trash2 size={16} /> Delete
                     </button>
                   )}
-
-                  {patient.status === "Inactive" && (
+                  
+                  {patient.status === "Inactive" && (currentUser?.role.name === "Admin" || currentUser?.role.name === "Cashier") && (
                     <button
                       onClick={() => router.push(`/payments?patientId=${patient.id}&service=Card%20Renewal`)}
                       className="flex-1 flex items-center justify-center gap-2 bg-red text-white px-3 py-2 rounded-lg text-xs font-bold hover:bg-opacity-90 transition-all shadow-sm active:scale-95"
