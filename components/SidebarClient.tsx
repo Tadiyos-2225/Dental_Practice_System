@@ -7,6 +7,7 @@ import { Home, User, Calendar, FileText, X, Layers, Users, Clock, MessageSquareI
 import { io, Socket } from "socket.io-client";
 import toast from "react-hot-toast";
 import { BASE_API_URL, authFetch } from "@/lib/api";
+import Image from "next/image";
 
 interface SidebarClientProps {
   sidebarOpen: boolean;
@@ -120,10 +121,9 @@ export default function SidebarClient({
           ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
           ${collapsed ? "w-20" : "w-64"} md:static md:translate-x-0 md:flex md:flex-col shadow-sm print:hidden`}
       >
-        <div className="flex items-center justify-between p-5 text-xl font-extrabold text-brand-dark border-b border-gray-100">
-          {!collapsed && <span className="truncate tracking-tight uppercase">Seben <span className="text-brand-blue">Dental Clinic</span></span>}
-          {isMobile && <button onClick={() => setSidebarOpen(false)} className="text-gray-400 hover:text-brand-dark transition-colors"><X size={20} /></button>}
-        </div>
+         <div className="flex items-center justify-between p-5 text-xl font-extrabold text-brand-dark border-b border-gray-100">
+          {!collapsed && <span className="truncate tracking-tight uppercase">Dalian <span className="text-brand-blue">Speciality</span></span>}
+       </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {filteredNavItems.map((item) => {

@@ -489,7 +489,7 @@ export default function PatientViewPage() {
         <body>
           <div class="header">
             <h2 class="clinic-name-am">ሰበን ልዩ የጥርስ ሕክምና</h2>
-            <h3 class="clinic-name-en">Seben Speciality Dental Clinic</h3>
+            <h3 class="clinic-name-en">Dalian Specialty Dental Clinic</h3>
           </div>
           <div class="cert-title">${cert.type}</div>
           <div class="meta-grid">

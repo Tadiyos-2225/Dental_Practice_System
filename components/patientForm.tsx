@@ -343,8 +343,8 @@ export default function PatientFullFormPage({ patientId: propId, initialData }: 
               <ChevronLeft />
             </button>
             <div>
-              <h1 className="text-xl font-black uppercase tracking-tighter">Seben Dental Management</h1>
-              <p className="text-[10px] font-bold text-red-600 uppercase tracking-widest">Medical Record System</p>
+              <h1 className="text-xl font-black uppercase tracking-tighter">Dalian Dental Management</h1>
+              <p className="text-[10px] font-bold text-brand-blue uppercase tracking-widest">Medical Record System</p>
             </div>
           </div>
           <button

@@ -588,10 +588,10 @@ function AssignedPatientsPage() {
           <div class="header">
             <div class="header-content">
               <!-- Replace src with the actual logo path once attached -->
-              <img src="/logo.png" alt="Seben Dental Logo" class="logo-placeholder" />
+              <img src="/logo.png" alt="Dalian Dental Logo" class="logo-placeholder" />
               <div>
                 <div class="clinic-name-am">ሰበን ልዩ የጥርስ ሕክምና</div>
-                <div class="clinic-name-en" style="color: #A6192E;">Seben Speciality Dental Clinic</div>
+                <div class="clinic-name-en" style="color: #1464C6;">Dalian Specialty Dental Clinic</div>
               </div>
             </div>
             <div class="contact-info">
@@ -1272,7 +1272,7 @@ function AssignedPatientsPage() {
         <body>
           <div class="header">
             <div class="clinic-name-am">ሰበን ልዩ የጥርስ ሕክምና</div>
-            <div class="clinic-name-en">Seben Speciality Dental Clinic</div>
+            <div class="clinic-name-en">Dalian Specialty Dental Clinic</div>
             <div class="contact-info">
               Phone: 09 11 24 87 02 / 09 21 20 21 22<br/>
               Location: 22 roundabout town, Square mall 5th floor

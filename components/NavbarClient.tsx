@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { BASE_API_URL, authFetch } from "@/lib/api";
+import Image from "next/image";
 
 interface NavbarClientProps {
   sidebarOpen: boolean;
@@ -121,7 +122,8 @@ export default function NavbarClient({
           <button className="hidden md:block p-2 hover:bg-white/10 rounded-lg transition-colors text-gray-400 hover:text-white" onClick={toggleCollapse} aria-label="Toggle sidebar collapse">
             <ChevronsLeft size={20} className={sidebarOpen ? "" : "rotate-180 transition-transform"} />
           </button>
-
+    
+      
         </div>
 
         <div className="relative">

@@ -34,10 +34,12 @@ export default function LoginForm() {
       >
         <div className="flex justify-center mb-6">
           <Image
-            src="/logo.png" // Replace with your logo path
-            alt="Logo"
-            width={100}
-            height={100}
+            src="/logo.png"
+            alt="Dalian Specialty Dental Clinic logo"
+            width={160}
+            height={160}
+            priority
+            className="h-36 w-36 object-contain"
           />
         </div>
 

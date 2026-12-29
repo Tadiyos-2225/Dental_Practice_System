@@ -91,15 +91,17 @@ export default function LoginPage() {
           animate={{ opacity: 1, scale: 1 }}
           className="relative z-10 text-center text-white p-12"
         >
-          <div className="inline-flex p-4 bg-white backdrop-blur-md rounded-xl mb-8 border border-red/30 shadow-2xl shadow-red/20">
+          <div className="inline-flex p-3 bg-white backdrop-blur-md rounded-2xl mb-8 border border-white/20 shadow-2xl shadow-red/20">
             <Image
-              src="/logo.png" // Replace with your logo path
-              alt="Logo"
-              width={64}
-              height={64}
+              src="/logo.png"
+              alt="Dalian Specialty Dental Clinic logo"
+              width={180}
+              height={180}
+              priority
+              className="h-44 w-44 object-contain"
             />
           </div>
-          <h2 className="text-4xl font-extrabold mb-4 tracking-tight">Seben Dental Clinic</h2>
+          <h2 className="text-4xl font-extrabold mb-4 tracking-tight">Dalian Specialty Dental Clinic</h2>
           <p className="text-gray-400 text-lg max-w-md mx-auto leading-relaxed">
             Experience the future of clinical operations with our state-of-the-art management system.
           </p>
@@ -117,15 +119,17 @@ export default function LoginPage() {
         >
           {/* Mobile Logo */}
           <div className="mb-10 lg:hidden flex flex-col items-center">
-            <div className="bg-black/85 p-3 rounded-xl mb-4 text-red shadow-lg border border-white/5">
+            <div className="bg-white p-2 rounded-2xl mb-4 shadow-lg border border-gray-100">
               <Image
-                src="/logo.png" // Replace with your logo path
-                alt="Logo"
-                width={48}
-                height={48}
+                src="/logo.png"
+                alt="Dalian Specialty Dental Clinic logo"
+                width={88}
+                height={88}
+                priority
+                className="h-20 w-20 object-contain"
               />
             </div>
-            <h1 className="text-3xl font-bold text-brand-dark tracking-tight">Seben Dental</h1>
+            <h1 className="text-3xl font-bold text-brand-dark tracking-tight">Dalian Dental</h1>
           </div>
 
           {/* Form Header */}
@@ -156,7 +160,7 @@ export default function LoginPage() {
             <div className="space-y-2">
               <div className="flex justify-between items-center px-1">
                 <label htmlFor="password" className="text-sm font-semibold text-gray-700 ml-1">Password</label>
-                <a href="#" className="text-sm font-bold text-red hover:text-opacity-80 transition-opacity">Forgot password?</a>
+                <a href="#" className="text-sm font-bold text-brand-blue hover:text-brand-dark transition-opacity">Forgot password?</a>
               </div>
               <div className="relative group">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-brand-blue transition-colors" size={20} />
@@ -190,7 +194,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-4 bg-red hover:bg-opacity-95 text-white font-extrabold rounded-xl shadow-xl shadow-red/10 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-3 text-lg border border-white/5"
+              className="w-full py-4 bg-brand-blue hover:bg-brand-dark text-white font-extrabold rounded-xl shadow-xl shadow-brand-blue/20 transition-all active:scale-[0.98] disabled:opacity-50 flex justify-center items-center gap-3 text-lg border border-white/5"
             >
               {loading ? <Loader2 className="w-6 h-6 animate-spin text-white/50" /> : <>Sign In <LogIn size={20} className="text-white/80" /></>}
             </button>
@@ -198,7 +202,7 @@ export default function LoginPage() {
 
           {/* Footer */}
           <p className="text-center mt-10 text-gray-500 dark:text-gray-500 text-sm">
-            © 2026 Seben Dental Clinic. All rights reserved.
+            © 2026 Dalian Specialty Dental Clinic. All rights reserved.
           </p>
         </motion.div>
       </div>

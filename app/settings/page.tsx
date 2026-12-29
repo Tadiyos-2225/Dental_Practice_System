@@ -94,7 +94,7 @@ export default function SettingsPage() {
                                             <input
                                                 type="email"
                                                 readOnly
-                                                value={user?.email || "staff@Sebendental.com"}
+                                                value={user?.email || "staff@daliandental.com"}
                                                 className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-100 text-brand-dark font-bold focus:outline-none"
                                             />
                                         </div>
@@ -108,7 +108,7 @@ export default function SettingsPage() {
                                     <div>
                                         <h4 className="font-bold text-brand-dark">Clinical Authorization</h4>
                                         <p className="text-sm text-gray-600 mt-1 leading-relaxed">
-                                            Your account is authorized as **{user?.role}** at Seben Dental Clinic. If you believe your permissions are incorrect, please contact your IT administrator.
+                                            Your account is authorized as **{user?.role}** at Dalian Specialty Dental Clinic. If you believe your permissions are incorrect, please contact your IT administrator.
                                         </p>
                                     </div>
                                 </div>
@@ -162,7 +162,7 @@ export default function SettingsPage() {
                             <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
                                 <h3 className="text-lg font-black text-brand-dark">Theme & Branding</h3>
                                 <p className="text-sm text-gray-500 leading-relaxed">
-                                    Your interface is optimized for the **Seben Dental Clinic** corporate identity.
+                                    Your interface is optimized for the **Dalian Specialty Dental Clinic** corporate identity.
                                 </p>
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="p-4 rounded-2xl border-2 border-brand-blue bg-brand-dark text-white">
